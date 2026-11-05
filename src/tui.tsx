@@ -51,19 +51,19 @@ export default Plugin.define({
         return rel && !rel.startsWith("..") ? rel : rel === "" ? "." : context.ui.format.path(dirname(path));
       };
 
-      const picked = await context.ui.dialog.select<string>({
+      const sessionOf = new Map(files.map((file) => [file.path, file.sessionTitle]));
+      const picking = context.ui.dialog.select<string>({
         title: `AI files · ${files.length}`,
         placeholder: "Search name, folder or session",
         options: files.map((file) => ({
           title: `${file.inside ? "" : "↗ "}${basename(file.path)}`,
           value: file.path,
           description: `${where(file.path)} · ${clock(file.time)}`,
-          category: file.sessionTitle,
         })),
         search: (query, items) => {
           const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
           return items.filter((item) => {
-            const haystack = `${item.value} ${item.category ?? ""}`.toLowerCase();
+            const haystack = `${item.value} ${sessionOf.get(item.value) ?? ""}`.toLowerCase();
             return terms.every((term) => haystack.includes(term));
           });
         },
@@ -87,6 +87,8 @@ export default Plugin.define({
             : []),
         ],
       });
+      context.ui.dialog.set({ size: "xlarge" });
+      const picked = await picking;
       if (picked) await openFile(picked).catch(fail);
     };
 

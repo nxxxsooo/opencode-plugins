@@ -1,6 +1,6 @@
 # opencode-ai-files
 
-OpenCode TUI plugin for managing the files AI sessions leave behind. It lists every file that recent sessions in the current project created or changed, newest first and grouped by session, and lets you act on one without hunting for its path.
+OpenCode TUI plugin for managing the files AI sessions leave behind. It lists every file that recent sessions in the current project created or changed, newest first with folder and time, and lets you act on one without hunting for its path.
 
 Sources, per assistant message:
 
@@ -20,7 +20,7 @@ Open with `/files`, `<leader>f` (`ctrl+x f`), or **AI files** in the command pal
 | `ctrl+l` | Quick Look |
 | `ctrl+y` | Copy path |
 | `alt+y` | Copy the file itself, for pasting into Lark or WeChat |
-| `ctrl+s` | File it: ask the current session to move it to its proper home per `mj-files` |
+| `ctrl+s` | File it: ask the current session to move it to its proper home per `mj-files` (inside a session only) |
 
 Search matches the full path and the session title.
 
