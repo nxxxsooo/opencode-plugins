@@ -1,5 +1,5 @@
 {
-  "name": "opencode-ai-files",
+  "name": "opencode-files",
   "version": "0.1.0",
   "description": "OpenCode TUI plugin: find, open and file the files AI sessions created in this project",
   "type": "module",

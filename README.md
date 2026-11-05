@@ -1,4 +1,4 @@
-# opencode-ai-files
+# opencode-files
 
 OpenCode TUI plugin for managing the files AI sessions leave behind. It lists every file that recent sessions in the current project created or changed, newest first with folder and time, and lets you act on one without hunting for its path.
 
@@ -31,7 +31,7 @@ TUI-only, so it loads from `~/.config/opencode/cli.json`:
 ```json
 {
   "plugins": [
-    { "package": "/Users/mingjian/Documents/sync/Tuning/opencode-ai-files", "options": { "sessions": 30, "days": 14 } }
+    { "package": "/Users/mingjian/Documents/sync/Tuning/opencode-files", "options": { "sessions": 30, "days": 14 } }
   ]
 }
 ```

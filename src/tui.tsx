@@ -17,7 +17,7 @@ function fileItPrompt(path: string): string {
 }
 
 export default Plugin.define({
-  id: "mj.ai-files",
+  id: "mj.files",
   setup(context) {
     const options = {
       sessions: typeof context.options.sessions === "number" ? context.options.sessions : 30,
@@ -96,7 +96,7 @@ export default Plugin.define({
       mode: "global",
       commands: [
         {
-          id: "ai-files.show",
+          id: "files.show",
           title: "AI files",
           group: "Files",
           bind: "<leader>f",
@@ -105,7 +105,7 @@ export default Plugin.define({
           run: () => void show(),
         },
       ],
-      bindings: ["ai-files.show"],
+      bindings: ["files.show"],
     }));
   },
 });
