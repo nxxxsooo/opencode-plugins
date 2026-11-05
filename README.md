@@ -17,12 +17,12 @@ Open with `/files`, `<leader>f` (`ctrl+x f`), or **AI files** in the command pal
 |---|---|
 | `enter` | Open in the default app |
 | `ctrl+o` | Reveal in Finder (share, compress, AirDrop from there) |
-| `ctrl+l` | Quick Look |
+| `space` | Quick Look |
 | `ctrl+y` | Copy path |
 | `alt+y` | Copy the file itself, for pasting into Lark or WeChat |
 | `ctrl+s` | File it: ask the current session to move it to its proper home per `mj-files` (inside a session only) |
 
-Search matches the full path and the session title.
+Search matches the full path and the session title. Space is reserved for Quick Look, so search one word at a time.
 
 ## Install
 

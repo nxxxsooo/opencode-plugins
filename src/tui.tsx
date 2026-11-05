@@ -69,7 +69,7 @@ export default Plugin.define({
         },
         actions: [
           { bind: "ctrl+o", title: "Reveal", onTrigger: (path) => void revealFile(path).catch(fail) },
-          { bind: "ctrl+l", title: "Quick Look", onTrigger: (path) => quickLook(path) },
+          { bind: "space", title: "Quick Look", onTrigger: (path) => quickLook(path) },
           { bind: "ctrl+y", title: "Copy path", onTrigger: (path) => void copyText(path).then(() => done("Path copied")).catch(fail) },
           { bind: "alt+y", title: "Copy file", onTrigger: (path) => void copyFile(path).then(() => done("File copied")).catch(fail) },
           ...(sessionID
