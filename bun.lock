@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "opencode-ai-files",
+      "name": "opencode-files",
       "devDependencies": {
         "@opencode/plugin": "2.2.5",
         "@opentui/core": "0.6.6",
