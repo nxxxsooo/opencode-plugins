@@ -1,0 +1,28 @@
+{
+  "name": "@nxxxsooo/opencode-herdr-tab-title",
+  "version": "0.1.0",
+  "description": "Keep a herdr tab label in sync with its OpenCode session title.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./tui": "./tui.js"
+  },
+  "files": ["tui.js", "README.md", "LICENSE"],
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check tui.js && npm test && npm pack --dry-run",
+    "prepublishOnly": "npm run check"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nxxxsooo/opencode-herdr-tab-title.git"
+  },
+  "homepage": "https://github.com/nxxxsooo/opencode-herdr-tab-title#readme",
+  "bugs": {
+    "url": "https://github.com/nxxxsooo/opencode-herdr-tab-title/issues"
+  },
+  "keywords": ["opencode", "opencode-plugin", "herdr", "tui"],
+  "publishConfig": {
+    "access": "public"
+  }
+}
