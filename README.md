@@ -1,19 +1,20 @@
 # OpenCode Toolkit
 
-Focused plugins for [OpenCode](https://opencode.ai). See what each session costs, let text-only agents understand pasted images, and annotate replies and documents without leaving the terminal.
+Focused plugins for [OpenCode](https://opencode.ai). See session metrics, send annotations back to the originating session and show session titles on herdr tabs.
 
 | Plugin | What it does | Install | Source |
 |---|---|---|---|
 | **opencode-metrics** | Sidebar metrics for each session: tokens, speed, time to first token, cache, and timing. | `opencode plugin add opencode-metrics@latest` | [nxxxsooo/opencode-metrics](https://github.com/nxxxsooo/opencode-metrics) |
-| **opencode-multimodal-looker** | Sends pasted images to a cheap vision model, so a text-only main agent works from its text output. | Add the npm package to `opencode.json`; see the repo README. | [nxxxsooo/opencode-multimodal-looker](https://github.com/nxxxsooo/opencode-multimodal-looker) |
-| **opencode-plannotator-tui** | Annotates the latest reply or a document in the terminal, then sends your confirmed feedback back to the session. | `opencode plugin add opencode-plannotator-tui@latest` | [nxxxsooo/opencode-plannotator-tui](https://github.com/nxxxsooo/opencode-plannotator-tui) |
+| **OpenCode Annotate** | Annotates replies, documents and webpages, then sends confirmed feedback to the originating session. | `opencode plugin add @nxxxsooo/opencode-annotate@latest` | [nxxxsooo/opencode-annotate](https://github.com/nxxxsooo/opencode-annotate) |
+| **OpenCode Herdr Tab Title** | Shows the current OpenCode session title on its herdr tab. | `opencode plugin add @nxxxsooo/opencode-herdr-tab-title@latest` | [nxxxsooo/opencode-herdr-tab-title](https://github.com/nxxxsooo/opencode-herdr-tab-title) |
 
-Each plugin lives in its own repository, with its own release history and npm package. Read the plugin's README for requirements and configuration.
+OpenCode Toolkit brings these plugins together. Each plugin lives in its own repository, with its own release history and npm package. Read the plugin's README for requirements, configuration and reload instructions.
 
-After installing or updating a plugin, restart the OpenCode client to load the new code.
+OpenCode Annotate replaces `opencode-plannotator-tui`; its README covers migration and the optional browser companion.
 
 ## Related
 
+- [opencode-themes](https://github.com/nxxxsooo/opencode-themes): OpenCode-inspired themes for Obsidian, Typora, Ghostty and Pi.
 - [another](https://github.com/nxxxsooo/another): move a session to another coding agent and keep the conversation.
 
 ## Notes
