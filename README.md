@@ -14,7 +14,7 @@ Requires the **OpenCode V2 TUI** running inside **herdr 0.9.5 or later**. The pl
 opencode plugin add @nxxxsooo/opencode-herdr-tab-title@latest
 ```
 
-This is a TUI-only plugin. For manual installation, add `@nxxxsooo/opencode-herdr-tab-title@latest` to `plugins` in your global `cli.json`. Use `/reload` if an open TUI has not picked up the change.
+For manual OpenCode installation, add `@nxxxsooo/opencode-herdr-tab-title@latest` to `plugins` in your global `cli.json`. Use `/reload` if an open TUI has not picked up the change.
 
 ## How labels work
 
@@ -36,4 +36,17 @@ To uninstall:
 opencode plugin remove @nxxxsooo/opencode-herdr-tab-title@latest
 ```
 
-MIT licensed. Not affiliated with OpenCode or herdr.
+## Antigravity (agy)
+
+Requires Antigravity CLI 1.5.16, Node.js 24.4 or later on `PATH`, and herdr 0.9.5 or later.
+
+```sh
+git clone https://github.com/nxxxsooo/opencode-herdr-tab-title.git
+agy plugin install ./opencode-herdr-tab-title
+```
+
+The hook uses the conversation title saved by agy. It only renames tabs with one pane, so agy workers in a shared tab leave its label alone.
+
+To update, pull the checkout and install it again. To uninstall, run `agy plugin uninstall herdr-tab-title`.
+
+MIT licensed. Not affiliated with OpenCode, Antigravity, or herdr.

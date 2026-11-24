@@ -14,6 +14,12 @@ export function tabLabel(title) {
     : label;
 }
 
+export function canOverwriteTabLabel(current, lastSet) {
+  // Digits are herdr defaults; "Type｜Title" labels are ours even after a reload.
+  return typeof current === "string"
+    && (/^\d+$/.test(current) || current === lastSet || /^[A-Za-z]+｜/.test(current));
+}
+
 export default {
   id: "herdr.opencode.tab-title",
   setup(api) {
@@ -46,9 +52,7 @@ export default {
           if (label !== desired || label === lastSet || label !== currentLabel()) return;
           const { stdout } = await tab("get", tabID);
           const current = JSON.parse(stdout).result?.tab?.label;
-          if (typeof current !== "string" || current === label) return;
-          // Numeric labels are herdr's defaults; "Type｜Title" labels are ours, even after a reload.
-          if (!/^\d+$/.test(current) && current !== lastSet && !/^[A-Za-z]+｜/.test(current)) return;
+          if (current === label || !canOverwriteTabLabel(current, lastSet)) return;
           if (label !== desired || label !== currentLabel()) return;
           await tab("rename", tabID, label);
           lastSet = label;
