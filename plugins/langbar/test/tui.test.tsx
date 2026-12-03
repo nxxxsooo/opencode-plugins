@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { RGBA } from "@opentui/core"
 import { testRender } from "@opentui/solid"
 import { For } from "solid-js"
-import { HistoryDetail, LanguageSidebar, historyRows, languageColors, truncateLine } from "../src/tui.tsx"
+import { HistoryDetail, LanguageSidebar, clampLines, historyRows, languageColors, truncateLine, wrapWords } from "../src/tui.tsx"
 import { note } from "./fixtures.ts"
 
 const colors = languageColors({
@@ -131,6 +131,70 @@ test("the history detail pads its content like a host dialog and sizes to it", a
     expect(lines[footer]!.startsWith("   esc back")).toBe(true)
     expect(lines[footer - 1]!.trim()).toBe("")
     expect(lines[footer + 1]!.trim()).toBe("")
+  } finally {
+    setup.renderer.destroy()
+  }
+})
+
+test("wrapping and clamping keep every line within the column and end the fold in an ellipsis", () => {
+  const text = "Take a look at some of the notes and conclusions from this afternoon's weekly report meeting."
+  const lines = wrapWords(text, 20)
+  expect(lines.every(line => Bun.stringWidth(line) <= 20)).toBe(true)
+  expect(lines.join(" ")).toBe(text)
+  expect(wrapWords("Supercalifragilisticexpialidocious", 10)).toEqual(["Supercalif", "ragilistic", "expialidoc", "ious"])
+  const folded = clampLines(text, 20, 3)!.split("\n")
+  expect(folded).toHaveLength(3)
+  expect(folded.every(line => Bun.stringWidth(line) <= 20)).toBe(true)
+  expect(folded[2]!.endsWith("…")).toBe(true)
+  expect(clampLines("Short enough.", 20, 3)).toBeUndefined()
+})
+
+test("a long sidebar note folds to four lines per language and expands and collapses on click", async () => {
+  const long = "Take a look at some of the notes and conclusions from this afternoon's weekly report meeting. We've already gone over the meeting in more detail. At the meeting, Mr. Ben mentioned that the audio files in question might not have come from that platform."
+  const german = "„Schau dir ein paar Notizen und Schlussfolgerungen aus der wöchentlichen Berichtsbesprechung von heute Nachmittag an. Wir haben die Besprechung schon ausführlicher durchgesprochen.“"
+  const setup = await testRender(() => (
+    <LanguageSidebar colors={colors} openHistory={() => {}} state={{ pending: false, historyCount: 1, notes: [note(long, german)] }} />
+  ), { width: 38, height: 60 })
+  try {
+    await setup.renderOnce()
+    await setup.renderOnce()
+    const folded = setup.captureCharFrame()
+    if (process.env.LANGBAR_SHOW_FRAMES) console.log(folded)
+    const lines = folded.split("\n")
+    const en = lines.findIndex(line => line.startsWith(" EN  Take a look"))
+    const de = lines.findIndex(line => line.startsWith(" DE  „Schau dir"))
+    // Four EN rows, then the blank separator, then DE.
+    expect(de - en).toBe(5)
+    expect(lines[en + 3]!.trimEnd().endsWith("…")).toBe(true)
+    expect(lines[de + 3]!.trimEnd().endsWith("…")).toBe(true)
+    expect(folded).not.toContain("might not have come")
+    const toggle = lines.findIndex(line => line.includes("▾ Show more"))
+    expect(toggle).toBeGreaterThan(de + 3)
+
+    await setup.mockMouse.click(3, toggle)
+    await setup.renderOnce()
+    const open = setup.captureCharFrame()
+    expect(open).toContain("might not have come")
+    expect(open).toContain("▴ Show less")
+    expect(open).not.toContain("…")
+
+    const less = open.split("\n").findIndex(line => line.includes("▴ Show less"))
+    await setup.mockMouse.click(3, less)
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain("▾ Show more")
+  } finally {
+    setup.renderer.destroy()
+  }
+})
+
+test("a short sidebar note shows no fold toggle", async () => {
+  const setup = await testRender(() => (
+    <LanguageSidebar colors={colors} openHistory={() => {}} state={{ pending: false, historyCount: 1, notes: [note("See you soon.", "„Bis bald.“")] }} />
+  ), { width: 38, height: 12 })
+  try {
+    await setup.renderOnce()
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).not.toContain("Show more")
   } finally {
     setup.renderer.destroy()
   }

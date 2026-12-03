@@ -1,11 +1,13 @@
 import { Plugin } from "@opencode/plugin/tui"
-import { RGBA, type ColorInput, type ScrollBoxRenderable } from "@opentui/core"
-import { Show, createEffect, createSignal, onCleanup } from "solid-js"
+import { RGBA, type BoxRenderable, type ColorInput, type ScrollBoxRenderable } from "@opentui/core"
+import { Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
 import type { HistoryEntry } from "./history.ts"
 import type { Note } from "./note.ts"
 import { LanguageRpc, type SidebarState } from "./rpc.ts"
 
 const empty: SidebarState = { pending: false, notes: [], historyCount: 0 }
+// Each sidebar translation folds to this many wrapped lines; the history detail shows everything.
+const SIDEBAR_LINES = 4
 
 export interface LanguageColors {
   text: ColorInput
@@ -54,14 +56,75 @@ function Line(props: { label: string; tone: RGBA; body: string; fg: ColorInput; 
   )
 }
 
-// The history detail shows the note as a raised card; the sidebar keeps it flat on the panel.
-function NoteLines(props: { note: Note; colors: LanguageColors; card?: boolean }) {
+// Word-wraps the way the sidebar shows text, breaking words wider than the column by grapheme.
+export function wrapWords(text: string, width: number): string[] {
+  if (width <= 0) return [text]
+  const lines: string[] = []
+  for (const paragraph of text.split("\n")) {
+    let line = ""
+    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      const candidate = line ? `${line} ${word}` : word
+      if (Bun.stringWidth(candidate) <= width) {
+        line = candidate
+        continue
+      }
+      if (line) lines.push(line)
+      line = ""
+      for (const { segment } of graphemes.segment(word)) {
+        if (Bun.stringWidth(line + segment) > width) {
+          lines.push(line)
+          line = segment
+        } else line += segment
+      }
+    }
+    lines.push(line)
+  }
+  return lines
+}
+
+/** The first `limit` wrapped lines with an ellipsis on the last, or undefined when the text already fits. */
+export function clampLines(text: string, width: number, limit: number): string | undefined {
+  const lines = wrapWords(text, width)
+  if (lines.length <= limit) return undefined
+  // End on a whole word: append "…" when it fits, otherwise drop the line's last word first.
+  const kept = lines[limit - 1]!
+  const shorter = kept.replace(/\s+\S+$/, "")
+  const last = Bun.stringWidth(`${kept}…`) <= width ? `${kept}…`
+    : shorter !== kept ? `${shorter}…`
+    : truncateLine(`${kept} ${lines[limit]}`, width)
+  return [...lines.slice(0, limit - 1), last].join("\n")
+}
+
+// The history detail shows the note as a raised card; the sidebar keeps it flat on the panel
+// and folds each translation to `limit` lines behind a Show more / Show less toggle.
+function NoteLines(props: { note: Note; colors: LanguageColors; card?: boolean; limit?: number }) {
   const pad = () => props.card ? 1 : 0
+  let box: BoxRenderable | undefined
+  const [width, setWidth] = createSignal(0)
+  const [expanded, setExpanded] = createSignal(false)
+  createEffect(on(() => props.note.translations.map(item => item.text).join("\n"), () => setExpanded(false), { defer: true }))
+  const lines = createMemo(() => props.note.translations.slice(0, 2).map(item => {
+    const label = item.language.toUpperCase()
+    const column = width() - Bun.stringWidth(` ${label} `) - 1
+    const clamped = props.limit && column > 0 ? clampLines(item.text, column, props.limit) : undefined
+    return { label, text: item.text, clamped }
+  }))
+  const overflow = () => lines().some(line => line.clamped !== undefined)
+  const body = (index: number) => {
+    const line = lines()[index]!
+    return expanded() || line.clamped === undefined ? line.text : line.clamped
+  }
   return (
-    <box width="100%" flexDirection="column" marginTop={1} backgroundColor={props.card ? props.colors.card : undefined}
-      paddingTop={pad()} paddingBottom={pad()} paddingLeft={pad() * 2} paddingRight={pad() * 2}>
-      <Line label={props.note.translations[0].language.toUpperCase()} tone={props.colors.first} body={props.note.translations[0].text} fg={props.colors.text} gap={0} />
-      <Line label={props.note.translations[1].language.toUpperCase()} tone={props.colors.second} body={props.note.translations[1].text} fg={props.colors.text} gap={1} />
+    <box ref={box} width="100%" flexDirection="column" marginTop={1} backgroundColor={props.card ? props.colors.card : undefined}
+      paddingTop={pad()} paddingBottom={pad()} paddingLeft={pad() * 2} paddingRight={pad() * 2}
+      onSizeChange={() => { if (box) setWidth(box.width - pad() * 4) }}>
+      <Line label={lines()[0]!.label} tone={props.colors.first} body={body(0)} fg={props.colors.text} gap={0} />
+      <Line label={lines()[1]!.label} tone={props.colors.second} body={body(1)} fg={props.colors.text} gap={1} />
+      <Show when={overflow()}>
+        <box marginTop={1} onMouseDown={event => { event.stopPropagation(); setExpanded(value => !value) }}>
+          <text fg={props.colors.muted}>{expanded() ? "▴ Show less" : "▾ Show more"}</text>
+        </box>
+      </Show>
       <Show when={props.note.reason}>
         <text width="100%" fg={props.colors.muted} marginTop={1} wrapMode="word"><i>{props.note.reason}</i></text>
       </Show>
@@ -79,7 +142,7 @@ export function LanguageSidebar(props: { state: SidebarState; colors: LanguageCo
           <text fg={props.colors.muted}>Generating…</text>
         </Show>
         <Show when={latest()}>
-          {note => <NoteLines note={note()} colors={props.colors} />}
+          {note => <NoteLines note={note()} colors={props.colors} limit={SIDEBAR_LINES} />}
         </Show>
         <box marginTop={1} onMouseDown={event => { event.stopPropagation(); props.openHistory() }}>
           <text fg={props.colors.muted}>History ({props.state.historyCount})</text>
