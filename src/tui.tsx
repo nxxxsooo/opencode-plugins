@@ -12,6 +12,7 @@ export interface LanguageColors {
   muted: ColorInput
   en: RGBA
   de: RGBA
+  card?: RGBA
 }
 
 const child = (value: unknown, key: string): unknown =>
@@ -33,6 +34,8 @@ export function languageColors(hostTheme: unknown): LanguageColors {
     muted: color(text, "muted") ?? color(text, "subdued") ?? base,
     en: color(text, "action", "primary", "base") ?? color(text, "status", "running") ?? RGBA.fromHex("#8be9fd"),
     de: color(text, "feedback", "warning", "base") ?? color(text, "feedback", "warning", "default") ?? RGBA.fromHex("#ffb86c"),
+    // The sidebar sits on background.raised.base; host sidebar cards use the next step up.
+    card: color(hostTheme, "background", "raised", "high"),
   }
 }
 
@@ -53,7 +56,7 @@ function Line(props: { label: string; tone: RGBA; body: string; fg: ColorInput; 
 
 function NoteLines(props: { note: Note; colors: LanguageColors }) {
   return (
-    <box width="100%" flexDirection="column" marginTop={1}>
+    <box width="100%" flexDirection="column" marginTop={1} backgroundColor={props.colors.card} paddingTop={1} paddingBottom={1} paddingLeft={2} paddingRight={2}>
       <Line label="EN" tone={props.colors.en} body={props.note.en} fg={props.colors.text} gap={0} />
       <Line label="DE" tone={props.colors.de} body={props.note.de} fg={props.colors.text} gap={1} />
       <Show when={props.note.reason}>

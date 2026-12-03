@@ -11,6 +11,7 @@ const colors = languageColors({
     action: { primary: { base: RGBA.fromHex("#bd93f9") } },
     feedback: { warning: { base: RGBA.fromHex("#ffb86c") } },
   },
+  background: { raised: { base: RGBA.fromHex("#21222c"), high: RGBA.fromHex("#343746") } },
 })
 
 test("theme colours give EN and DE distinct badge tones", () => {
@@ -46,12 +47,18 @@ test("the sidebar renders labelled EN and DE blocks, pending and history at side
     expect(frame).not.toContain("Earlier")
     expect(frame).not.toContain("See you soon.")
     expect(frame).not.toContain("Thanks for your help.")
-    // Wrapped lines hang under the text column, not under the badge.
+    // The card pads its content: two columns in from the edge, one blank row above.
     const first = lines.findIndex(line => line.includes(" EN  Let's talk"))
-    expect(lines[first + 1]!.startsWith("     ")).toBe(true)
+    expect(lines[first]!.startsWith("   EN  Let's talk")).toBe(true)
+    expect(lines[first - 1]!.trim()).toBe("")
+    // Wrapped lines hang under the text column, not under the badge.
+    expect(lines[first + 1]!.startsWith("       ")).toBe(true)
     // A blank line separates the latest EN block from its DE block.
     const de = lines.findIndex(line => line.includes(" DE  „Lass uns"))
     expect(lines[de - 1]!.trim()).toBe("")
+    // The card's padding row carries the raised card colour.
+    const spans = setup.captureSpans().lines[first - 1]!.spans
+    expect(spans.some(span => span.bg.toString() === colors.card!.toString())).toBe(true)
   } finally {
     setup.renderer.destroy()
   }
