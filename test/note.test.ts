@@ -28,6 +28,21 @@ describe("prompt filtering", () => {
   test.each(["明天下午我们再聊这件事。", "I have went there twice.", "可以，明天下午再聊。"])(
     "keeps %s", text => expect(typedText({ text })).toBe(text),
   )
+
+  test.each([
+    ["不是这个原因 [Image 1] 是 [Image 2] 的条不显示了", "不是这个原因 是 的条不显示了"],
+    ["[Image 1] 我其实指的是History的页面卡片", "我其实指的是History的页面卡片"],
+    ["看这段 [Pasted ~42 lines] 哪里错了", "看这段 哪里错了"],
+    ["这个图标 [SVG: logo.svg] 太大", "这个图标 太大"],
+  ])("omits attachment placeholders from %s", (text, expected) => {
+    expect(typedText({ text })).toBe(expected)
+  })
+
+  test.each(["[Image 1]", "[Image 1] [Image 2]", "[Pasted ~3 lines]", "[Image 1] 好"])(
+    "skips a message that is only attachments or an approval around them: %s", text => {
+      expect(typedText({ text })).toBeUndefined()
+    },
+  )
 })
 
 describe("model output", () => {

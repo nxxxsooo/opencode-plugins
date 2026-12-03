@@ -59,7 +59,7 @@ export function setupServer(directory?: string) {
         generating = true
         pending.set(sessionID, (pending.get(sessionID) ?? 0) + 1)
         changed(sessionID)
-        const output = await ctx.generate.text({ model, prompt: notePrompt(source.trim()) }, { signal: lifetime.signal })
+        const output = await ctx.generate.text({ model, prompt: notePrompt(source) }, { signal: lifetime.signal })
         if (lifetime.signal.aborted || !seen.get(sessionID)?.has(messageID)) return
         const note = parseNote(output.text)
         if (note) {
@@ -83,8 +83,8 @@ export function setupServer(directory?: string) {
 
     const prompt = await ctx.session.hook("prompt", event => {
       const { sessionID, messageID } = event
-      const source = event.prompt.text
-      if (!typedText({ text: source, metadata: event.metadata }) || seen.get(sessionID)?.has(messageID)) return
+      const source = typedText({ text: event.prompt.text, metadata: event.metadata })
+      if (!source || seen.get(sessionID)?.has(messageID)) return
       let ids = seen.get(sessionID)
       if (!ids) seen.set(sessionID, ids = new Set())
       ids.add(messageID)

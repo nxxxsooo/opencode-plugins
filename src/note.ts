@@ -10,6 +10,8 @@ const slashCommand = /^\/[\w-]+(?=\s|$)/
 const path = /^(?:(?:~?\/|\.\.?\/|[A-Z]:[\\/]|file:\/\/|https?:\/\/)\S+|[^\s/\\]+(?:[/\\][^\s/\\]+)+)$/i
 const bareFilename = /^[\w@.+-]+\.[\w-]{1,8}$/
 const quotedAbsolutePath = /^([`"'])(?:~?\/|\.\.?\/|[A-Z]:[\\/])[^`"'\r\n]+\1$/i
+// Placeholders the OpenCode prompt inserts for pasted images, SVGs and long pastes.
+const attachment = /[ \t]*\[(?:Image \d+|Pasted ~\d+ lines?|SVG: [^\]\n]*)\][ \t]*/g
 const fencedPaste = /^(?:```|~~~)[^\n]*\n[\s\S]*\n(?:```|~~~)[ \t]*$/
 
 export function typedText(input: {
@@ -22,7 +24,7 @@ export function typedText(input: {
   const source = metadata?.source
   if (input.parentID || input.synthetic || metadata?.synthetic || metadata?.command || metadata?.anotherReference) return
   if (typeof source === "string" && /^(?:plugin|steer|automation|harness|synthetic|command)(?:[.:/_-]|$)/i.test(source)) return
-  const text = input.text.trim()
+  const text = input.text.replace(attachment, " ").replace(/[ \t]{2,}/g, " ").trim()
   if (!text || harness.test(text) || approval.test(text) || slashCommand.test(text) || fencedPaste.test(text)) return
   const unquoted = text.replace(/^([`"'])(.+)\1$/, "$2")
   if (path.test(unquoted) || bareFilename.test(unquoted) || quotedAbsolutePath.test(text)) return
