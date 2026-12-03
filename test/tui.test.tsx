@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { RGBA } from "@opentui/core"
 import { testRender } from "@opentui/solid"
 import { For } from "solid-js"
-import { LanguageSidebar, historyRows, languageColors, truncateLine } from "../src/tui.tsx"
+import { HistoryDetail, LanguageSidebar, historyRows, languageColors, truncateLine } from "../src/tui.tsx"
 
 const colors = languageColors({
   text: {
@@ -93,6 +93,39 @@ test("history rows render one line with an ellipsis and date and title", async (
     expect(truncateLine("中英文", 5)).toBe("中英…")
     expect(truncateLine("élong", 2)).toBe("é…")
     expect(truncateLine("  two \n lines  ", 20)).toBe("two lines")
+  } finally {
+    setup.renderer.destroy()
+  }
+})
+
+test("the history detail pads its content like a host dialog and sizes to it", async () => {
+  const setup = await testRender(() => (
+    <HistoryDetail colors={colors} maxHeight={30} entry={{
+      time: "2026-12-03T17:27:42.885+08:00", sessionID: "ses_1", title: "Langbar", directory: "/work",
+      source: "做个history 本地存个jsonl",
+      en: "Add a history view and save the entries locally in a JSONL file.",
+      de: "„Bau eine Verlaufsansicht ein und speichere die Einträge lokal.“",
+    }} />
+  ), { width: 60, height: 24 })
+  try {
+    await setup.renderOnce()
+    const frame = setup.captureCharFrame()
+    if (process.env.LANGBAR_SHOW_FRAMES) console.log(frame)
+    const lines = frame.split("\n")
+    const at = (text: string) => lines.findIndex(line => line.includes(text))
+    expect(lines[at("Language note")]!.startsWith("   Language note")).toBe(true)
+    expect(frame).toContain("2026-12-03 17:27 · Langbar · /work")
+    expect(frame).not.toContain("17:27:42")
+    // Side inset 3 plus the card's own 2-cell padding.
+    expect(lines[at(" EN  Add a history")]!.startsWith("      EN  Add a history")).toBe(true)
+    // The text column stops 3 + 2 cells short of the right edge.
+    expect(lines.every(line => line.slice(-5).trim() === "")).toBe(true)
+    // The dialog sizes to its content: the footer follows the card, not the bottom of the screen.
+    const footer = at("esc back")
+    expect(footer).toBeLessThan(18)
+    expect(lines[footer]!.startsWith("   esc back")).toBe(true)
+    expect(lines[footer - 1]!.trim()).toBe("")
+    expect(lines[footer + 1]!.trim()).toBe("")
   } finally {
     setup.renderer.destroy()
   }

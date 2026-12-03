@@ -1,5 +1,5 @@
 import { Plugin } from "@opencode/plugin/tui"
-import { RGBA, type ColorInput } from "@opentui/core"
+import { RGBA, type ColorInput, type ScrollBoxRenderable } from "@opentui/core"
 import { Show, createEffect, createSignal, onCleanup } from "solid-js"
 import type { HistoryEntry } from "./history.ts"
 import type { Note } from "./note.ts"
@@ -116,6 +116,37 @@ export function historyRows(entries: readonly HistoryEntry[], columns: number) {
   })
 }
 
+// Matches the host DialogLayout: 3-cell side inset, one blank row between sections and at the bottom.
+const DIALOG_INSET = 3
+
+export function HistoryDetail(props: { entry: HistoryEntry; colors: LanguageColors; maxHeight: number }) {
+  const entry = props.entry
+  const where = [entry.title || entry.sessionID, entry.directory].filter(Boolean).join(" · ")
+  // A scrollbox fills its max height, so size it to the content the way the host select dialog does.
+  const [rows, setRows] = createSignal(1)
+  const track = (scroll: ScrollBoxRenderable) => {
+    const update = () => setRows(Math.max(1, scroll.content.height))
+    scroll.content.on("resize", update)
+    update()
+  }
+  return (
+    <box width="100%" flexDirection="column" paddingLeft={DIALOG_INSET} paddingRight={DIALOG_INSET} paddingBottom={1} gap={1}>
+      <box flexDirection="column">
+        <text fg={props.colors.text}><b>Language note</b></text>
+        <text fg={props.colors.muted} wrapMode="word">{entry.time.slice(0, 16).replace("T", " ")} · {where}</text>
+      </box>
+      <scrollbox focused ref={track} height={Math.min(rows(), props.maxHeight)}>
+        <box flexDirection="column" width="100%">
+          <text fg={props.colors.text}><b>What you typed</b></text>
+          <text fg={props.colors.text} wrapMode="word">{entry.source ?? "Not recorded for this note."}</text>
+          <NoteLines note={entry} colors={props.colors} />
+        </box>
+      </scrollbox>
+      <text fg={props.colors.muted}>esc back</text>
+    </box>
+  )
+}
+
 function showHistory(context: Plugin.Context) {
   let opened = false
   return async () => {
@@ -155,19 +186,7 @@ function showHistory(context: Plugin.Context) {
         const colors = languageColors(context.theme)
         await new Promise<void>(resolve => {
           context.ui.dialog.show(() => (
-            <box width="100%" flexDirection="column">
-              <text fg={colors.text}><b>Language note</b></text>
-              <text fg={colors.muted} wrapMode="word">{entry.time} · {entry.title || entry.sessionID}</text>
-              <scrollbox focused height={Math.max(1, Math.min(28, size().height - 10))}>
-                <box flexDirection="column" width="100%">
-                  <text fg={colors.muted} wrapMode="word">Session: {entry.sessionID}{entry.directory ? ` · ${entry.directory}` : ""}</text>
-                  <text fg={colors.text} marginTop={1}><b>What you typed</b></text>
-                  <text fg={colors.text} wrapMode="word">{entry.source ?? "Source unavailable for this note."}</text>
-                  <NoteLines note={entry} colors={colors} />
-                </box>
-              </scrollbox>
-              <text fg={colors.muted}>Esc to go back</text>
-            </box>
+            <HistoryDetail entry={entry} colors={colors} maxHeight={Math.max(1, size().height - 14)} />
           ), resolve)
           context.ui.dialog.set({ size: "xlarge" })
         })
