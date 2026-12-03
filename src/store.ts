@@ -5,6 +5,7 @@ import type { Note } from "./note.ts"
 
 export const NOTE_LIMIT = 20
 export const SESSION_TTL = 14 * 24 * 60 * 60 * 1000
+export const STATE_DIRECTORY = join(homedir(), ".local", "state", "opencode-langbar")
 
 export interface StoredNote extends Note {
   messageID: string
@@ -20,7 +21,7 @@ function missing(error: unknown) {
   return (error as NodeJS.ErrnoException).code === "ENOENT"
 }
 
-export function noteStore(directory = join(homedir(), ".local", "state", "opencode-langbar"), now = Date.now) {
+export function noteStore(directory = STATE_DIRECTORY, now = Date.now) {
   function read(sessionID: string): StoredNote[] {
     const file = join(directory, sessionFile(sessionID))
     try {

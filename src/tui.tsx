@@ -1,9 +1,11 @@
 import { Plugin } from "@opencode/plugin/tui"
 import { RGBA, type ColorInput } from "@opentui/core"
-import { For, Show, createEffect, createSignal, onCleanup } from "solid-js"
+import { Show, createEffect, createSignal, onCleanup } from "solid-js"
+import type { HistoryEntry } from "./history.ts"
+import type { Note } from "./note.ts"
 import { LanguageRpc, type SidebarState } from "./rpc.ts"
 
-const empty: SidebarState = { pending: false, notes: [] }
+const empty: SidebarState = { pending: false, notes: [], historyCount: 0 }
 
 export interface LanguageColors {
   text: ColorInput
@@ -40,55 +42,143 @@ function onBadge(bg: RGBA): string {
   return luminance < 0.179 ? "#ffffff" : "#000000"
 }
 
-function Line(props: { label: string; tone: RGBA; body: string; fg: ColorInput; filled: boolean; gap: number }) {
+function Line(props: { label: string; tone: RGBA; body: string; fg: ColorInput; gap: number }) {
   return (
     <box width="100%" flexDirection="row" marginTop={props.gap}>
-      <Show when={props.filled} fallback={<text fg={props.tone} flexShrink={0}><b>{` ${props.label} `}</b></text>}>
-        <text fg={onBadge(props.tone)} bg={props.tone} flexShrink={0}><b>{` ${props.label} `}</b></text>
-      </Show>
+      <text fg={onBadge(props.tone)} bg={props.tone} flexShrink={0}><b>{` ${props.label} `}</b></text>
       <text fg={props.fg} flexGrow={1} flexShrink={1} marginLeft={1} wrapMode="word">{props.body}</text>
     </box>
   )
 }
 
-export function LanguageSidebar(props: { state: SidebarState; colors: LanguageColors }) {
-  const latest = () => props.state.notes[0]
-  const earlier = () => props.state.notes.slice(1)
+function NoteLines(props: { note: Note; colors: LanguageColors }) {
   return (
-    <Show when={props.state.pending || props.state.notes.length > 0}>
+    <box width="100%" flexDirection="column" marginTop={1}>
+      <Line label="EN" tone={props.colors.en} body={props.note.en} fg={props.colors.text} gap={0} />
+      <Line label="DE" tone={props.colors.de} body={props.note.de} fg={props.colors.text} gap={1} />
+      <Show when={props.note.reason}>
+        <text width="100%" fg={props.colors.muted} marginTop={1} wrapMode="word"><i>{props.note.reason}</i></text>
+      </Show>
+    </box>
+  )
+}
+
+export function LanguageSidebar(props: { state: SidebarState; colors: LanguageColors; openHistory: () => void }) {
+  const latest = () => props.state.notes[0]
+  return (
+    <Show when={props.state.pending || !!latest() || props.state.historyCount > 0}>
       <box width="100%" flexDirection="column">
         <text fg={props.colors.text}><b>Language</b></text>
         <Show when={props.state.pending}>
           <text fg={props.colors.muted}>Generating…</text>
         </Show>
         <Show when={latest()}>
-          {note => (
-            <box width="100%" flexDirection="column" marginTop={1}>
-              <Line label="EN" tone={props.colors.en} body={note().en} fg={props.colors.text} filled gap={0} />
-              <Line label="DE" tone={props.colors.de} body={note().de} fg={props.colors.text} filled gap={1} />
-              <Show when={note().reason}>
-                <text width="100%" fg={props.colors.muted} marginTop={1} wrapMode="word"><i>{note().reason}</i></text>
-              </Show>
-            </box>
-          )}
+          {note => <NoteLines note={note()} colors={props.colors} />}
         </Show>
-        <Show when={earlier().length > 0}>
-          <text fg={props.colors.muted} marginTop={1}>── Earlier ──</text>
-          <For each={earlier()}>
-            {(note, index) => (
-              <box width="100%" flexDirection="column" marginTop={index() ? 1 : 0}>
-                <Line label="EN" tone={props.colors.en} body={note.en} fg={props.colors.muted} filled={false} gap={0} />
-                <Line label="DE" tone={props.colors.de} body={note.de} fg={props.colors.muted} filled={false} gap={0} />
-              </box>
-            )}
-          </For>
-        </Show>
+        <box marginTop={1} onMouseDown={event => { event.stopPropagation(); props.openHistory() }}>
+          <text fg={props.colors.muted}>History ({props.state.historyCount})</text>
+        </box>
       </box>
     </Show>
   )
 }
 
-function SessionLanguage(props: { sessionID: string; context: Plugin.Context }) {
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" })
+
+export function truncateLine(text: string, width: number): string {
+  const single = text.replace(/\s+/g, " ").trim()
+  if (width <= 0) return ""
+  if (Bun.stringWidth(single) <= width) return single
+  let result = ""
+  let remaining = width - Bun.stringWidth("…")
+  for (const { segment } of graphemes.segment(single)) {
+    remaining -= Bun.stringWidth(segment)
+    if (remaining < 0) break
+    result += segment
+  }
+  return result.trimEnd() + "…"
+}
+
+export function historyRows(entries: readonly HistoryEntry[], columns: number) {
+  // OpenCode 2.4 uses a 116-column xlarge dialog, with row padding and a 61-cell title cap.
+  const width = Math.max(1, Math.min(116, columns) - 14)
+  return entries.map((entry, value) => {
+    const date = entry.time.slice(0, 16).replace("T", " ")
+    const description = truncateLine(`${date} · ${entry.title || entry.sessionID}`, Math.min(42, Math.floor(width * 0.6)))
+    return {
+      value,
+      title: truncateLine(entry.en, Math.min(61, width - Bun.stringWidth(description) - 1)),
+      description,
+    }
+  })
+}
+
+function showHistory(context: Plugin.Context) {
+  let opened = false
+  return async () => {
+    if (opened) return
+    opened = true
+    const measure = () => ({ width: context.renderer.width, height: context.renderer.height })
+    const [size, setSize] = createSignal(measure())
+    const resize = () => setSize(measure())
+    context.renderer.on("resize", resize)
+    try {
+      const route = context.ui.router.current()
+      const session = route.type === "session" ? context.data.session.get(route.sessionID) : undefined
+      const location = session?.location ?? context.location ?? context.data.location.default()
+      const { entries } = await context.client.rpc(LanguageRpc).history({}, {
+        location, signal: AbortSignal.timeout(5000),
+      }) as { entries: HistoryEntry[] }
+      let current: number | undefined
+      while (true) {
+        const picking = context.ui.dialog.select<number>({
+          title: "Language history",
+          placeholder: "Search source, English or German",
+          current,
+          get options() { return historyRows(entries, size().width) },
+          search: (query, items) => {
+            const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
+            return items.filter(({ value }) => {
+              const entry = entries[value]!
+              const text = `${entry.source ?? ""} ${entry.en} ${entry.de}`.toLowerCase()
+              return terms.every(term => text.includes(term))
+            })
+          },
+        })
+        context.ui.dialog.set({ size: "xlarge" })
+        current = await picking
+        const entry = current === undefined ? undefined : entries[current]
+        if (!entry) return
+        const colors = languageColors(context.theme)
+        await new Promise<void>(resolve => {
+          context.ui.dialog.show(() => (
+            <box width="100%" flexDirection="column">
+              <text fg={colors.text}><b>Language note</b></text>
+              <text fg={colors.muted} wrapMode="word">{entry.time} · {entry.title || entry.sessionID}</text>
+              <scrollbox focused height={Math.max(1, Math.min(28, size().height - 10))}>
+                <box flexDirection="column" width="100%">
+                  <text fg={colors.muted} wrapMode="word">Session: {entry.sessionID}{entry.directory ? ` · ${entry.directory}` : ""}</text>
+                  <text fg={colors.text} marginTop={1}><b>What you typed</b></text>
+                  <text fg={colors.text} wrapMode="word">{entry.source ?? "Source unavailable for this note."}</text>
+                  <NoteLines note={entry} colors={colors} />
+                </box>
+              </scrollbox>
+              <text fg={colors.muted}>Esc to go back</text>
+            </box>
+          ), resolve)
+          context.ui.dialog.set({ size: "xlarge" })
+        })
+      }
+    } catch {
+      context.ui.toast.show({ title: "Language history", message: "Could not load history.", variant: "error" })
+    } finally {
+      context.renderer.off("resize", resize)
+      opened = false
+    }
+  }
+}
+
+function SessionLanguage(props: { sessionID: string; context: Plugin.Context; openHistory: () => void }) {
   const [state, setState] = createSignal(empty)
   createEffect(() => {
     const { context, sessionID } = props
@@ -105,24 +195,35 @@ function SessionLanguage(props: { sessionID: string; context: Plugin.Context }) 
       }).catch(() => {})
     }
     setState(empty)
-    const unsubscribe = rpc.events.on("updated", event => {
-      if ((event.data as { sessionID: string }).sessionID === sessionID) refresh()
-    })
+    const unsubscribe = rpc.events.on("updated", refresh)
     refresh()
     onCleanup(() => {
       unsubscribe()
       request?.abort()
     })
   })
-  return <LanguageSidebar state={state()} colors={languageColors(props.context.theme)} />
+  return <LanguageSidebar state={state()} colors={languageColors(props.context.theme)} openHistory={props.openHistory} />
 }
 
 export default Plugin.define({
   id: "opencode-langbar",
   setup(context) {
+    const openHistory = showHistory(context)
+    context.keymap.layer(() => ({
+      mode: "global",
+      commands: [{
+        id: "langbar.history",
+        title: "Language history",
+        bind: "<leader>h",
+        palette: true,
+        slash: { name: "language" },
+        run: () => void openHistory(),
+      }],
+      bindings: ["langbar.history"],
+    }))
     return context.ui.slot({
       prepend: "sidebar.content",
-      render: input => <SessionLanguage sessionID={input.sessionID} context={context} />,
+      render: input => <SessionLanguage sessionID={input.sessionID} context={context} openHistory={openHistory} />,
     })
   },
 })

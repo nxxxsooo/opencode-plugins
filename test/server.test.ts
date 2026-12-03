@@ -1,12 +1,16 @@
 import { expect, test } from "bun:test"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import type { Context } from "@opencode/plugin/promise/plugin"
 import type { SessionContext, SessionPrompt } from "@opencode/plugin/promise/session"
-import plugin, { SIDEBAR_INSTRUCTION } from "../src/server.ts"
+import { setupServer, SIDEBAR_INSTRUCTION } from "../src/server.ts"
 
 test("the registered context hook announces the sidebar only for a primary session", async () => {
   const hooks = new Map<string, (event: SessionContext | SessionPrompt) => unknown>()
   const dispose = async () => {}
-  const cleanup = await plugin.setup({
+  const directory = mkdtempSync(join(tmpdir(), "langbar-server-"))
+  const cleanup = await setupServer(directory)({
     options: {},
     session: {
       get: async ({ sessionID }: { sessionID: string }) => sessionID === "ses_child" ? { parentID: "ses_primary" } : {},
@@ -33,5 +37,6 @@ test("the registered context hook announces the sidebar only for a primary sessi
     expect(worker.system).toEqual([])
   } finally {
     await cleanup?.()
+    rmSync(directory, { recursive: true, force: true })
   }
 })

@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test"
 import { RGBA } from "@opentui/core"
 import { testRender } from "@opentui/solid"
-import { LanguageSidebar, languageColors } from "../src/tui.tsx"
+import { For } from "solid-js"
+import { LanguageSidebar, historyRows, languageColors, truncateLine } from "../src/tui.tsx"
 
 const colors = languageColors({
   text: {
@@ -21,8 +22,9 @@ test("theme colours give EN and DE distinct badge tones", () => {
 
 test("the sidebar renders labelled EN and DE blocks, pending and history at sidebar width", async () => {
   const setup = await testRender(() => (
-    <LanguageSidebar colors={colors} state={{
+    <LanguageSidebar colors={colors} openHistory={() => {}} state={{
       pending: true,
+      historyCount: 3,
       notes: [
         { en: "Let's talk about this again tomorrow afternoon.", de: "„Lass uns morgen Nachmittag noch einmal darüber reden.“", reason: "Natural word order." },
         { en: "See you soon.", de: "„Bis bald.“" },
@@ -40,16 +42,50 @@ test("the sidebar renders labelled EN and DE blocks, pending and history at side
     expect(frame).toContain(" EN  Let's talk about this")
     expect(frame).toContain(" DE  „Lass uns morgen")
     expect(frame).toContain("Natural word order.")
-    expect(frame).toContain("── Earlier ──")
-    expect(frame).toContain(" EN  See you soon.")
-    expect(frame).toContain(" DE  „Bis bald.“")
-    expect(frame).toContain(" EN  Thanks for your help.")
+    expect(frame).toContain("History (3)")
+    expect(frame).not.toContain("Earlier")
+    expect(frame).not.toContain("See you soon.")
+    expect(frame).not.toContain("Thanks for your help.")
     // Wrapped lines hang under the text column, not under the badge.
     const first = lines.findIndex(line => line.includes(" EN  Let's talk"))
     expect(lines[first + 1]!.startsWith("     ")).toBe(true)
     // A blank line separates the latest EN block from its DE block.
     const de = lines.findIndex(line => line.includes(" DE  „Lass uns"))
     expect(lines[de - 1]!.trim()).toBe("")
+  } finally {
+    setup.renderer.destroy()
+  }
+})
+
+test("history rows render one line with an ellipsis and date and title", async () => {
+  const width = 76
+  const rows = historyRows([{
+    time: "2026-12-03T17:25:00+08:00", sessionID: "ses_1", title: "Test conversation", directory: "/work",
+    en: "I would like to move our meeting to next Thursday afternoon so we have enough time to review the draft.",
+    de: "„Ich würde unser Treffen gern auf nächsten Donnerstag verschieben.“",
+  }, {
+    time: "2026-12-02T09:30:00+08:00", sessionID: "ses_2", title: "First session", directory: "/work",
+    en: "See you there.", de: "„Wir sehen uns dort.“",
+  }], width)
+  // Render the options supplied to OpenCode's select dialog without starting a client.
+  const setup = await testRender(() => (
+    <box flexDirection="column" paddingX={4}>
+      <text><b>Language history</b></text>
+      <For each={rows}>
+        {row => <text wrapMode="none">{row.title} <span style={{ fg: colors.muted }}>{row.description}</span></text>}
+      </For>
+    </box>
+  ), { width, height: 5 })
+  try {
+    await setup.renderOnce()
+    const frame = setup.captureCharFrame()
+    if (process.env.LANGBAR_SHOW_FRAMES) console.log(frame)
+    expect(frame).toContain("Language history")
+    expect(frame).toMatch(/I would like .+… 2026-12-03 17:25 · Test conversation/)
+    expect(frame).toContain("See you there. 2026-12-02 09:30 · First session")
+    expect(truncateLine("中英文", 5)).toBe("中英…")
+    expect(truncateLine("élong", 2)).toBe("é…")
+    expect(truncateLine("  two \n lines  ", 20)).toBe("two lines")
   } finally {
     setup.renderer.destroy()
   }
