@@ -17,7 +17,7 @@ Use `/plugins` in OpenCode 2.4.4 to see the Server and TUI roles. The model runs
 
 ## Read the sidebar
 
-Open a primary session and show its sidebar. **Generating…** appears while a note is being prepared. The sidebar shows the latest note for that session. Bare approvals, commands, pasted material and automated messages are skipped. OpenCode replies leave the inline EN/DE note out.
+Open a primary session and show its sidebar. **Generating…** appears while a note is being prepared. The sidebar shows the latest note for that session. Bare approvals, commands, pasted material and automated messages are skipped. Attachment placeholders such as `[Image 1]`, `[Pasted ~12 lines]` and `[SVG: logo.svg]` are removed before the note is generated, and a message that is only attachments gets no note. OpenCode replies leave the inline EN/DE note out.
 
 ## Browse history
 
