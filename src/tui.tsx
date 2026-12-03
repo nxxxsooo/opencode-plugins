@@ -54,9 +54,12 @@ function Line(props: { label: string; tone: RGBA; body: string; fg: ColorInput; 
   )
 }
 
-function NoteLines(props: { note: Note; colors: LanguageColors }) {
+// The history detail shows the note as a raised card; the sidebar keeps it flat on the panel.
+function NoteLines(props: { note: Note; colors: LanguageColors; card?: boolean }) {
+  const pad = () => props.card ? 1 : 0
   return (
-    <box width="100%" flexDirection="column" marginTop={1} backgroundColor={props.colors.card} paddingTop={1} paddingBottom={1} paddingLeft={2} paddingRight={2}>
+    <box width="100%" flexDirection="column" marginTop={1} backgroundColor={props.card ? props.colors.card : undefined}
+      paddingTop={pad()} paddingBottom={pad()} paddingLeft={pad() * 2} paddingRight={pad() * 2}>
       <Line label="EN" tone={props.colors.en} body={props.note.en} fg={props.colors.text} gap={0} />
       <Line label="DE" tone={props.colors.de} body={props.note.de} fg={props.colors.text} gap={1} />
       <Show when={props.note.reason}>
@@ -139,7 +142,7 @@ export function HistoryDetail(props: { entry: HistoryEntry; colors: LanguageColo
         <box flexDirection="column" width="100%">
           <text fg={props.colors.text}><b>What you typed</b></text>
           <text fg={props.colors.text} wrapMode="word">{entry.source ?? "Not recorded for this note."}</text>
-          <NoteLines note={entry} colors={props.colors} />
+          <NoteLines note={entry} colors={props.colors} card />
         </box>
       </scrollbox>
       <text fg={props.colors.muted}>esc back</text>

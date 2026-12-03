@@ -47,18 +47,16 @@ test("the sidebar renders labelled EN and DE blocks, pending and history at side
     expect(frame).not.toContain("Earlier")
     expect(frame).not.toContain("See you soon.")
     expect(frame).not.toContain("Thanks for your help.")
-    // The card pads its content: two columns in from the edge, one blank row above.
+    // The sidebar note sits flat on the panel: no card inset, no card colour.
     const first = lines.findIndex(line => line.includes(" EN  Let's talk"))
-    expect(lines[first]!.startsWith("   EN  Let's talk")).toBe(true)
-    expect(lines[first - 1]!.trim()).toBe("")
+    expect(lines[first]!.startsWith(" EN  Let's talk")).toBe(true)
+    const spans = setup.captureSpans().lines
+    expect(spans.every(line => line.spans.every(span => span.bg.toString() !== colors.card!.toString()))).toBe(true)
     // Wrapped lines hang under the text column, not under the badge.
-    expect(lines[first + 1]!.startsWith("       ")).toBe(true)
+    expect(lines[first + 1]!.startsWith("     ")).toBe(true)
     // A blank line separates the latest EN block from its DE block.
     const de = lines.findIndex(line => line.includes(" DE  „Lass uns"))
     expect(lines[de - 1]!.trim()).toBe("")
-    // The card's padding row carries the raised card colour.
-    const spans = setup.captureSpans().lines[first - 1]!.spans
-    expect(spans.some(span => span.bg.toString() === colors.card!.toString())).toBe(true)
   } finally {
     setup.renderer.destroy()
   }
@@ -116,8 +114,11 @@ test("the history detail pads its content like a host dialog and sizes to it", a
     expect(lines[at("Language note")]!.startsWith("   Language note")).toBe(true)
     expect(frame).toContain("2026-12-03 17:27 · Langbar · /work")
     expect(frame).not.toContain("17:27:42")
-    // Side inset 3 plus the card's own 2-cell padding.
-    expect(lines[at(" EN  Add a history")]!.startsWith("      EN  Add a history")).toBe(true)
+    // Side inset 3 plus the card's own 2-cell padding, on the raised card colour.
+    const en = at(" EN  Add a history")
+    expect(lines[en]!.startsWith("      EN  Add a history")).toBe(true)
+    expect(lines[en - 1]!.trim()).toBe("")
+    expect(setup.captureSpans().lines[en - 1]!.spans.some(span => span.bg.toString() === colors.card!.toString())).toBe(true)
     // The text column stops 3 + 2 cells short of the right edge.
     expect(lines.every(line => line.slice(-5).trim() === "")).toBe(true)
     // The dialog sizes to its content: the footer follows the card, not the bottom of the screen.
