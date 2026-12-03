@@ -17,14 +17,14 @@ Each plugin installs on its own. To set options, turn an installed plugin string
 | Plugin | What it does | Install | Source |
 |---|---|---|---|
 | **opencode-metrics** | Sidebar metrics for each session: tokens, speed, time to first token, cache, and timing. | `opencode plugin add opencode-metrics@latest` | [nxxxsooo/opencode-metrics](https://github.com/nxxxsooo/opencode-metrics) |
-| **OpenCode Annotate** | Annotates replies, documents and webpages, then sends confirmed feedback to the originating session. | `opencode plugin add @nxxxsooo/opencode-annotate@latest` | [nxxxsooo/opencode-annotate](https://github.com/nxxxsooo/opencode-annotate) |
+| **Open Annotate** | Annotates replies, documents and webpages, then sends confirmed feedback to the originating session. | `opencode plugin add @nxxxsooo/open-annotate@latest` | [nxxxsooo/open-annotate](https://github.com/nxxxsooo/open-annotate) |
 | **OpenCode Herdr Tab Title** | Shows the current OpenCode session title on its herdr tab. | `opencode plugin add @nxxxsooo/opencode-herdr-tab-title@latest` | [nxxxsooo/opencode-herdr-tab-title](https://github.com/nxxxsooo/opencode-herdr-tab-title) |
 
 ## More from the author
 
 - [toodo](https://mjshao.fun/toodo): turn conversations into a task list and roadmap you can review.
 - [another](https://github.com/nxxxsooo/another): move sessions between coding agents and carry the conversation forward.
-- [OpenCode Annotate](https://mjshao.fun/opencode-annotate/): mark up replies, documents and webpages, then send feedback back to the session.
+- [Open Annotate](https://mjshao.fun/opencode-annotate): mark up replies, documents and webpages, then send feedback back to the session.
 
 ## Related
 
