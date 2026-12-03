@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { parseNote, typedText } from "../src/note.ts"
+import { notePrompt, parseLanguages, parseNote, typedText } from "../src/note.ts"
+import { note } from "./fixtures.ts"
 
 describe("prompt filtering", () => {
   test.each([
     "ok", "好", "可以", "go", "继续！", " /reload ", "/test with arguments",
-    "/Users/mingjian/Documents", "~/Some/file", "./foo", "../foo", "`src/index.ts`", "README.md", '"/some/file with spaces"',
+    "/opt/example/docs", "~/Some/file", "./foo", "../foo", "`src/index.ts`", "README.md", '"/some/file with spaces"',
     "```ts\nconst a = 1\n```",
   ])("skips %s", text => {
     expect(typedText({ text })).toBeUndefined()
@@ -47,17 +48,26 @@ describe("prompt filtering", () => {
 
 describe("model output", () => {
   test("parses the note and an optional reason", () => {
-    const note = { en: "I've been there twice.", de: "„Ich war zweimal dort.“" }
-    const lines = `EN: ${note.en}\nDE: ${note.de}`
-    expect(parseNote(lines)).toEqual(note)
+    const example = note("I've been there twice.", "„Ich war zweimal dort.“")
+    const lines = `1: ${example.translations[0].text}\n2: ${example.translations[1].text}`
+    expect(parseNote(lines)).toEqual(example)
     expect(parseNote(`${lines}\nReason: Use the past participle after “have”.`)).toEqual({
-      ...note, reason: "Use the past participle after “have”.",
+      ...example, reason: "Use the past participle after “have”.",
     })
   })
 
   test("recognizes SKIP", () => expect(parseNote("\nSKIP\n")).toBeNull())
 
-  test.each(["EN: Hello", "EN: Hello\nDE: Hallo", "EN: Hi\nDE: „Hallo“\nExtra"])(
+  test.each(["1: Hello", "1: Hello\n2: Hallo", "1: Hi\n2: „Hallo“\nExtra"])(
     "rejects malformed output %s", output => expect(() => parseNote(output)).toThrow("Invalid language note"),
   )
+
+  test("uses configured language tags in order", () => {
+    const pair = parseLanguages(["FR", "ja"])
+    expect(notePrompt("Hi", pair)).toContain("1: <idiomatic French>\n2: <idiomatic Japanese>")
+    expect(parseNote("1: Bonjour\n2: こんにちは", pair)?.translations).toEqual([
+      { language: "fr", text: "Bonjour" }, { language: "ja", text: "こんにちは" },
+    ])
+    expect(() => parseLanguages(["en", "EN"])).toThrow("two distinct language tags")
+  })
 })

@@ -7,7 +7,20 @@ export interface SidebarState {
   historyCount: number
 }
 
-const noteProperties = { en: { type: "string" }, de: { type: "string" }, reason: { type: "string" } } as const
+const noteProperties = {
+  translations: {
+    type: "array",
+    minItems: 2,
+    maxItems: 2,
+    items: {
+      type: "object",
+      properties: { language: { type: "string" }, text: { type: "string" } },
+      required: ["language", "text"],
+      additionalProperties: false,
+    },
+  },
+  reason: { type: "string" },
+} as const
 
 const session = {
   type: "object",
@@ -32,7 +45,7 @@ export const LanguageRpc = Rpc.define({
             items: {
               type: "object",
               properties: noteProperties,
-              required: ["en", "de"],
+              required: ["translations"],
               additionalProperties: false,
             },
           },
@@ -60,7 +73,7 @@ export const LanguageRpc = Rpc.define({
                 directory: { type: "string" },
                 source: { type: "string" },
               },
-              required: ["time", "sessionID", "title", "directory", "en", "de"],
+              required: ["time", "sessionID", "title", "directory", "translations"],
               additionalProperties: false,
             },
           },

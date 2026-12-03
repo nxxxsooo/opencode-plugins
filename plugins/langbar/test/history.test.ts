@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { HISTORY_LIMIT, historyStore, localTimestamp, type HistoryEntry } from "../src/history.ts"
 import { noteStore } from "../src/store.ts"
+import { note } from "./fixtures.ts"
 
 const start = Date.parse("2026-12-03T08:00:00Z")
 function entry(index: number): HistoryEntry {
@@ -13,8 +14,7 @@ function entry(index: number): HistoryEntry {
     title: "A language session",
     directory: "/work/langbar",
     source: "第一行。\n第二行。",
-    en: `English ${index}`,
-    de: "„Deutsch“",
+    ...note(`English ${index}`, "„Deutsch“"),
   }
 }
 
@@ -22,18 +22,18 @@ test("seeds oldest first exactly once and appends one JSON object per note", () 
   const directory = mkdtempSync(join(tmpdir(), "langbar-history-"))
   try {
     const store = noteStore(directory)
-    store.append("ses_a", { messageID: "message_2", created: start + 2000, en: "Later", de: "„Später“" })
-    store.append("ses_z", { messageID: "message_1", created: start + 1000, en: "First", de: "„Zuerst“" })
+    store.append("ses_a", { messageID: "message_2", created: start + 2000, ...note("Later", "„Später“") })
+    store.append("ses_z", { messageID: "message_1", created: start + 1000, ...note("First", "„Zuerst“") })
     const history = historyStore(directory)
     history.seed()
     history.append(entry(3))
     // Future startups must not backfill anything into an existing file.
-    store.append("ses_new", { messageID: "message_4", created: start + 4000, en: "Post seed", de: "„Danach“" })
+    store.append("ses_new", { messageID: "message_4", created: start + 4000, ...note("Post seed", "„Danach“") })
     historyStore(directory).seed()
     const lines = readFileSync(join(directory, "history.jsonl"), "utf8").trimEnd().split("\n")
     expect(lines).toHaveLength(3)
     const notes = lines.map(line => JSON.parse(line))
-    expect(notes.map(note => note.en)).toEqual(["First", "Later", "English 3"])
+    expect(notes.map(note => note.translations[0].text)).toEqual(["First", "Later", "English 3"])
     expect(notes[0]).not.toHaveProperty("source")
     expect(notes[2]).toEqual(entry(3))
     expect(notes[2].time).toMatch(/[+-]\d\d:\d\d$/)

@@ -1,6 +1,6 @@
 # opencode-files
 
-OpenCode TUI plugin for managing the files AI sessions leave behind. It lists every file that recent sessions in the current project created or changed, newest first with folder and time, and lets you act on one without hunting for its path.
+OpenCode TUI plugin for managing the files AI sessions leave behind on macOS. It lists files that recent sessions in the current project created or changed, newest first with folder and time.
 
 Sources, per assistant message:
 
@@ -19,24 +19,35 @@ Open with `/files`, `<leader>f` (`ctrl+x f`), or **AI files** in the command pal
 | `ctrl+o` | Reveal in Finder (share, compress, AirDrop from there) |
 | `space` | Quick Look |
 | `ctrl+y` | Copy path |
-| `alt+y` | Copy the file itself, for pasting into Lark or WeChat |
-| `ctrl+s` | File it: ask the current session to move it to its proper home per `mj-files` (inside a session only) |
+| `alt+y` | Copy the file itself |
+| `ctrl+s` | File it: ask the current session to organize the file (inside a session only) |
 
 Search matches the full path and the session title. Space is reserved for Quick Look, so search one word at a time.
 
 ## Install
 
-TUI-only, so it loads from `~/.config/opencode/cli.json`:
+```sh
+opencode plugin add 'github:nxxxsooo/opencode-plugins#main::path:plugins/files'
+```
+
+This TUI plugin loads from `~/.config/opencode/cli.json`. To set options, use an object in its `plugins` array:
 
 ```json
 {
   "plugins": [
-    { "package": "/Users/mingjian/Documents/sync/Tuning/opencode-files", "options": { "sessions": 30, "days": 14 } }
+    {
+      "package": "github:nxxxsooo/opencode-plugins#main::path:plugins/files",
+      "options": { "sessions": 30, "days": 14, "filingInstruction": "Move `{path}` into the project archive." }
+    }
   ]
 }
 ```
 
-`sessions` caps how many recent sessions are scanned; `days` drops sessions not updated within that window. Scope is the current session's project (the git repo, or the directory when there is none).
+- `sessions`: maximum recent sessions scanned. Default: `30`.
+- `days`: how far back to look. Default: `14`.
+- `filingInstruction`: text sent by **File it**, with `{path}` replaced by the selected path. If the template has no `{path}`, the path is appended. The default asks the session to file it in the appropriate project directory, update references, and report where it went.
+
+Files are scoped to the current project or directory.
 
 ## Develop
 

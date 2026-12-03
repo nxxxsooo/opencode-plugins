@@ -12,8 +12,8 @@ function clock(time: number): string {
   return `${date.getMonth() + 1}/${date.getDate()} ${hhmm}`;
 }
 
-function fileItPrompt(path: string): string {
-  return `File \`${path}\` per mj-files: decide whether it is a durable artifact, scratch output, or junk; move it to its proper home (or propose trashing it), update any references, and tell me where it went.`;
+function fileItPrompt(path: string, instruction: string): string {
+  return instruction.includes("{path}") ? instruction.replaceAll("{path}", () => path) : `${instruction}\n\nFile: ${path}`;
 }
 
 export default Plugin.define({
@@ -22,6 +22,9 @@ export default Plugin.define({
     const options = {
       sessions: typeof context.options.sessions === "number" ? context.options.sessions : 30,
       days: typeof context.options.days === "number" ? context.options.days : 14,
+      filingInstruction: typeof context.options.filingInstruction === "string" && context.options.filingInstruction.trim()
+        ? context.options.filingInstruction
+        : "File `{path}` in the appropriate project directory. Update any references and tell me where it went.",
     };
 
     const show = async () => {
@@ -80,7 +83,7 @@ export default Plugin.define({
                   side: "right" as const,
                   onTrigger: (path: string) => {
                     context.ui.dialog.clear();
-                    void context.client.session.prompt({ sessionID, text: fileItPrompt(path) }).catch(fail);
+                    void context.client.session.prompt({ sessionID, text: fileItPrompt(path, options.filingInstruction) }).catch(fail);
                   },
                 },
               ]

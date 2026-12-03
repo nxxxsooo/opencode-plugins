@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Context } from "@opencode-ai/plugin/promise/plugin";
+import type { Context } from "@opencode/plugin/promise/plugin";
 import { setup } from "../server/index.ts";
 
 async function harness(options: Record<string, unknown> = { model: "test/model" }, known = true) {
@@ -24,7 +24,7 @@ async function harness(options: Record<string, unknown> = { model: "test/model" 
       synthetic: async (input: unknown) => { h.nudges.push(input); },
     },
     tool: { hook },
-    generate: { text: async () => { h.calls++; await h.hold; if (h.fail) throw Error("offline"); return { text: h.answer }; } },
+    experimental: { generate: { text: async () => { h.calls++; await h.hold; if (h.fail) throw Error("offline"); return { text: h.answer }; } } },
     event: { subscribe: async function* (input: { signal: AbortSignal }) {
       signal = input.signal;
       signal.addEventListener("abort", () => wake(), { once: true });

@@ -1,22 +1,23 @@
 import { define, type Context } from "@opencode/plugin/promise/plugin"
 import type { SessionContext, SessionPrompt } from "@opencode/plugin/promise/session"
 import { historyStore, localTimestamp } from "./history.ts"
-import { notePrompt, parseNote, typedText } from "./note.ts"
+import { notePrompt, parseLanguages, parseNote, typedText } from "./note.ts"
 import { LanguageRpc } from "./rpc.ts"
 import { noteStore } from "./store.ts"
 
-const DEFAULT_MODEL = "openai/gpt-6.2-sol-ultrafast"
-export const SIDEBAR_INSTRUCTION = "This client shows Mingjian's language note (EN/DE) in the opencode-langbar side panel. Leave the `*EN: … · DE: …*` line out of your replies."
+export const SIDEBAR_INSTRUCTION = "This client shows the user's language note in a side panel. Leave any inline language note out of your replies."
 
 export function setupServer(directory?: string) {
   return async (ctx: Context) => {
-    const option: unknown = ctx.options.model ?? DEFAULT_MODEL
-    if (typeof option !== "string" || !/^[^\s/]+\/\S+$/.test(option)) {
+    const option: unknown = ctx.options.model
+    if (option !== undefined && (typeof option !== "string" || !/^[^\s/]+\/\S+$/.test(option))) {
       throw new Error("opencode-langbar: model must be provider/model")
     }
-    const split = option.indexOf("/")
-    const model = { providerID: option.slice(0, split), id: option.slice(split + 1) } as
-      NonNullable<Parameters<Context["generate"]["text"]>[0]["model"]>
+    const split = typeof option === "string" ? option.indexOf("/") : -1
+    const model = typeof option === "string"
+      ? { providerID: option.slice(0, split), id: option.slice(split + 1) } as NonNullable<Parameters<Context["generate"]["text"]>[0]["model"]>
+      : undefined
+    const languages = parseLanguages(ctx.options.languages)
     const store = noteStore(directory)
     const history = historyStore(directory)
     history.seed()
@@ -38,7 +39,7 @@ export function setupServer(directory?: string) {
         return {
           pending: pending.has(sessionID),
           historyCount,
-          notes: store.read(sessionID).slice(-1).map(({ en, de, reason }) => reason ? { en, de, reason } : { en, de }),
+          notes: store.read(sessionID).slice(-1).map(({ translations, reason }) => reason ? { translations, reason } : { translations }),
         }
       },
       history: async () => ({ entries: (await history.read()).entries }),
@@ -59,9 +60,9 @@ export function setupServer(directory?: string) {
         generating = true
         pending.set(sessionID, (pending.get(sessionID) ?? 0) + 1)
         changed(sessionID)
-        const output = await ctx.generate.text({ model, prompt: notePrompt(source) }, { signal: lifetime.signal })
+        const output = await ctx.experimental.generate.text({ model, prompt: notePrompt(source, languages) }, { signal: lifetime.signal })
         if (lifetime.signal.aborted || !seen.get(sessionID)?.has(messageID)) return
-        const note = parseNote(output.text)
+        const note = parseNote(output.text, languages)
         if (note) {
           history.append({
             time: localTimestamp(created), sessionID, title: info.title ?? "",

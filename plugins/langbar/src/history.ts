@@ -4,7 +4,7 @@ import {
 } from "node:fs"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
-import type { Note } from "./note.ts"
+import { isNote, type Note } from "./note.ts"
 import { STATE_DIRECTORY, type StoredNote } from "./store.ts"
 
 export interface HistoryEntry extends Note {
@@ -16,8 +16,8 @@ export interface HistoryEntry extends Note {
 }
 
 export const HISTORY_LIMIT = 500
-const required = ["time", "sessionID", "title", "directory", "en", "de"]
-const fields = new Set([...required, "source", "reason"])
+const required = ["time", "sessionID", "title", "directory"]
+const fields = new Set([...required, "source", "translations", "reason"])
 
 export function localTimestamp(ms: number): string {
   const offset = -new Date(ms).getTimezoneOffset()
@@ -33,8 +33,7 @@ function isEntry(value: unknown): value is HistoryEntry {
   return required.every(key => typeof entry[key] === "string") &&
     Object.keys(entry).every(key => fields.has(key)) &&
     Number.isFinite(Date.parse(entry.time as string)) &&
-    (entry.source === undefined || typeof entry.source === "string") &&
-    (entry.reason === undefined || typeof entry.reason === "string")
+    (entry.source === undefined || typeof entry.source === "string") && isNote(entry)
 }
 
 const encode = (entry: HistoryEntry) => JSON.stringify(entry) + "\n"
@@ -52,8 +51,8 @@ export function historyStore(directory = STATE_DIRECTORY, warn = console.warn) {
       if (!/^[\w-]+\.json$/.test(name)) continue
       try {
         const notes = JSON.parse(readFileSync(join(directory, name), "utf8")) as StoredNote[]
-        for (const { created, en, de, reason } of notes) {
-          const entry = { sessionID: name.slice(0, -5), directory: "", title: "", time: localTimestamp(created), en, de, reason }
+        for (const { created, messageID: _messageID, ...note } of notes) {
+          const entry = { sessionID: name.slice(0, -5), directory: "", title: "", time: localTimestamp(created), ...note }
           if (isEntry(entry)) entries.push(entry)
         }
       } catch {

@@ -10,8 +10,8 @@ const empty: SidebarState = { pending: false, notes: [], historyCount: 0 }
 export interface LanguageColors {
   text: ColorInput
   muted: ColorInput
-  en: RGBA
-  de: RGBA
+  first: RGBA
+  second: RGBA
   card?: RGBA
 }
 
@@ -32,8 +32,8 @@ export function languageColors(hostTheme: unknown): LanguageColors {
   return {
     text: base,
     muted: color(text, "muted") ?? color(text, "subdued") ?? base,
-    en: color(text, "action", "primary", "base") ?? color(text, "status", "running") ?? RGBA.fromHex("#8be9fd"),
-    de: color(text, "feedback", "warning", "base") ?? color(text, "feedback", "warning", "default") ?? RGBA.fromHex("#ffb86c"),
+    first: color(text, "action", "primary", "base") ?? color(text, "status", "running") ?? RGBA.fromHex("#8be9fd"),
+    second: color(text, "feedback", "warning", "base") ?? color(text, "feedback", "warning", "default") ?? RGBA.fromHex("#ffb86c"),
     // The sidebar sits on background.raised.base; host sidebar cards use the next step up.
     card: color(hostTheme, "background", "raised", "high"),
   }
@@ -60,8 +60,8 @@ function NoteLines(props: { note: Note; colors: LanguageColors; card?: boolean }
   return (
     <box width="100%" flexDirection="column" marginTop={1} backgroundColor={props.card ? props.colors.card : undefined}
       paddingTop={pad()} paddingBottom={pad()} paddingLeft={pad() * 2} paddingRight={pad() * 2}>
-      <Line label="EN" tone={props.colors.en} body={props.note.en} fg={props.colors.text} gap={0} />
-      <Line label="DE" tone={props.colors.de} body={props.note.de} fg={props.colors.text} gap={1} />
+      <Line label={props.note.translations[0].language.toUpperCase()} tone={props.colors.first} body={props.note.translations[0].text} fg={props.colors.text} gap={0} />
+      <Line label={props.note.translations[1].language.toUpperCase()} tone={props.colors.second} body={props.note.translations[1].text} fg={props.colors.text} gap={1} />
       <Show when={props.note.reason}>
         <text width="100%" fg={props.colors.muted} marginTop={1} wrapMode="word"><i>{props.note.reason}</i></text>
       </Show>
@@ -113,7 +113,7 @@ export function historyRows(entries: readonly HistoryEntry[], columns: number) {
     const description = truncateLine(`${date} · ${entry.title || entry.sessionID}`, Math.min(42, Math.floor(width * 0.6)))
     return {
       value,
-      title: truncateLine(entry.en, Math.min(61, width - Bun.stringWidth(description) - 1)),
+      title: truncateLine(entry.translations[0].text, Math.min(61, width - Bun.stringWidth(description) - 1)),
       description,
     }
   })
@@ -170,14 +170,14 @@ function showHistory(context: Plugin.Context) {
       while (true) {
         const picking = context.ui.dialog.select<number>({
           title: "Language history",
-          placeholder: "Search source, English or German",
+          placeholder: "Search source or translations",
           current,
           get options() { return historyRows(entries, size().width) },
           search: (query, items) => {
             const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
             return items.filter(({ value }) => {
               const entry = entries[value]!
-              const text = `${entry.source ?? ""} ${entry.en} ${entry.de}`.toLowerCase()
+              const text = [entry.source, ...entry.translations.map(item => item.text)].join(" ").toLowerCase()
               return terms.every(term => text.includes(term))
             })
           },

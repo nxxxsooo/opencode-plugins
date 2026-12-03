@@ -3,6 +3,7 @@ import { RGBA } from "@opentui/core"
 import { testRender } from "@opentui/solid"
 import { For } from "solid-js"
 import { HistoryDetail, LanguageSidebar, historyRows, languageColors, truncateLine } from "../src/tui.tsx"
+import { note } from "./fixtures.ts"
 
 const colors = languageColors({
   text: {
@@ -15,10 +16,10 @@ const colors = languageColors({
 })
 
 test("theme colours give EN and DE distinct badge tones", () => {
-  expect(colors.en.toString()).not.toBe(colors.de.toString())
+  expect(colors.first.toString()).not.toBe(colors.second.toString())
   const fallback = languageColors({})
-  expect(fallback.en).toBeDefined()
-  expect(fallback.de).toBeDefined()
+  expect(fallback.first).toBeDefined()
+  expect(fallback.second).toBeDefined()
 })
 
 test("the sidebar renders labelled EN and DE blocks, pending and history at sidebar width", async () => {
@@ -27,9 +28,9 @@ test("the sidebar renders labelled EN and DE blocks, pending and history at side
       pending: true,
       historyCount: 3,
       notes: [
-        { en: "Let's talk about this again tomorrow afternoon.", de: "„Lass uns morgen Nachmittag noch einmal darüber reden.“", reason: "Natural word order." },
-        { en: "See you soon.", de: "„Bis bald.“" },
-        { en: "Thanks for your help.", de: "„Danke für deine Hilfe.“" },
+        note("Let's talk about this again tomorrow afternoon.", "„Lass uns morgen Nachmittag noch einmal darüber reden.“", "Natural word order."),
+        note("See you soon.", "„Bis bald.“"),
+        note("Thanks for your help.", "„Danke für deine Hilfe.“"),
       ],
     }} />
   ), { width: 30, height: 28 })
@@ -66,11 +67,11 @@ test("history rows render one line with an ellipsis and date and title", async (
   const width = 76
   const rows = historyRows([{
     time: "2026-12-03T17:25:00+08:00", sessionID: "ses_1", title: "Test conversation", directory: "/work",
-    en: "I would like to move our meeting to next Thursday afternoon so we have enough time to review the draft.",
-    de: "„Ich würde unser Treffen gern auf nächsten Donnerstag verschieben.“",
+    ...note("I would like to move our meeting to next Thursday afternoon so we have enough time to review the draft.",
+      "„Ich würde unser Treffen gern auf nächsten Donnerstag verschieben.“"),
   }, {
     time: "2026-12-02T09:30:00+08:00", sessionID: "ses_2", title: "First session", directory: "/work",
-    en: "See you there.", de: "„Wir sehen uns dort.“",
+    ...note("See you there.", "„Wir sehen uns dort.“"),
   }], width)
   // Render the options supplied to OpenCode's select dialog without starting a client.
   const setup = await testRender(() => (
@@ -101,8 +102,10 @@ test("the history detail pads its content like a host dialog and sizes to it", a
     <HistoryDetail colors={colors} maxHeight={30} entry={{
       time: "2026-12-03T17:27:42.885+08:00", sessionID: "ses_1", title: "Langbar", directory: "/work",
       source: "做个history 本地存个jsonl",
-      en: "Add a history view and save the entries locally in a JSONL file.",
-      de: "„Bau eine Verlaufsansicht ein und speichere die Einträge lokal.“",
+      translations: [
+        { language: "fr", text: "Ajoute un historique et enregistre les notes." },
+        { language: "ja", text: "履歴を追加してローカルに保存して。" },
+      ],
     }} />
   ), { width: 60, height: 24 })
   try {
@@ -115,8 +118,9 @@ test("the history detail pads its content like a host dialog and sizes to it", a
     expect(frame).toContain("2026-12-03 17:27 · Langbar · /work")
     expect(frame).not.toContain("17:27:42")
     // Side inset 3 plus the card's own 2-cell padding, on the raised card colour.
-    const en = at(" EN  Add a history")
-    expect(lines[en]!.startsWith("      EN  Add a history")).toBe(true)
+    const en = at(" FR  Ajoute un historique")
+    expect(lines[en]!.startsWith("      FR  Ajoute un historique")).toBe(true)
+    expect(frame).toContain(" JA  履歴を追加")
     expect(lines[en - 1]!.trim()).toBe("")
     expect(setup.captureSpans().lines[en - 1]!.spans.some(span => span.bg.toString() === colors.card!.toString())).toBe(true)
     // The text column stops 3 + 2 cells short of the right edge.

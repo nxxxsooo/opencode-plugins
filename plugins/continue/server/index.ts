@@ -1,13 +1,16 @@
-import { define, type Context } from "@opencode-ai/plugin/promise/plugin";
+import { define, type Context } from "@opencode/plugin/promise/plugin";
+import type { SessionPrompt } from "@opencode/plugin/promise/session";
 import { Closer, looksOpen, parseOptions, shouldInject } from "./closer.ts";
 import { confirmation, nudge, rule } from "./rule.ts";
+
+type SessionID = SessionPrompt["sessionID"];
 
 export async function setup(ctx: Context) {
   const options = parseOptions(ctx.options);
   const state = new Closer();
   const aborter = new AbortController();
   const parents = new Map<string, Promise<boolean>>();
-  const primary = (sessionID: string) => {
+  const primary = (sessionID: SessionID) => {
     let result = parents.get(sessionID);
     if (!result) {
       result = ctx.session.get({ sessionID }).then(info => !info.parentID);
@@ -27,7 +30,7 @@ export async function setup(ctx: Context) {
       if (event.tool === options.questionTool) state.question(event.sessionID, event.status === "error");
     }),
   ];
-  async function succeeded(sessionID: string) {
+  async function succeeded(sessionID: SessionID) {
     if (!options.model) return;
     const messageID = state.claim(sessionID, options.maxNudges);
     if (!messageID) return;
@@ -39,10 +42,11 @@ export async function setup(ctx: Context) {
       const text = message.content.filter(part => part.type === "text").map(part => part.text).join("\n");
       if (!looksOpen(text) || !state.current(sessionID, messageID, options.maxNudges) || aborter.signal.aborted) return;
       const split = options.model.indexOf("/");
-      const result = await ctx.generate.text({
-        model: { providerID: options.model.slice(0, split), id: options.model.slice(split + 1) },
+      const result = await ctx.experimental.generate.text({
+        model: { providerID: options.model.slice(0, split), id: options.model.slice(split + 1) } as
+          NonNullable<Parameters<Context["experimental"]["generate"]["text"]>[0]["model"]>,
         prompt: confirmation(text),
-      });
+      }, { signal: aborter.signal });
       if (result.text.trim() !== "YES" || aborter.signal.aborted) return;
       if (!state.consume(sessionID, messageID, options.maxNudges)) return;
       await ctx.session.synthetic({ sessionID, text: nudge(options.questionTool), delivery: "steer", resume: true });
@@ -59,7 +63,7 @@ export async function setup(ctx: Context) {
             break;
           case "session.execution.succeeded":
             // Do not block interrupts or prompt admission behind model I/O.
-            void succeeded(event.data.sessionID);
+            void succeeded(event.data.sessionID as SessionID);
             break;
           case "session.execution.started": state.clear(event.data.sessionID, true); break;
           case "session.execution.failed":
