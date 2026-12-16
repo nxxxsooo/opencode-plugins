@@ -8,7 +8,7 @@ async function harness(options: Record<string, unknown> = { model: "test/model" 
   let wake = () => {};
   let signal: AbortSignal;
   const h = {
-    text: "Would you like me to continue?", answer: "YES", child: false,
+    text: "Which database should I use?", answer: 0.95 as number | string, child: false,
     fail: false, calls: 0, gets: 0, reads: 0, nudges: [] as any[], message: "m",
     hold: undefined as undefined | Promise<void>,
     emit(type: string, data: object = {}) { queue.push({ type, data: { sessionID: "s", ...data } }); wake(); },
@@ -24,7 +24,10 @@ async function harness(options: Record<string, unknown> = { model: "test/model" 
       synthetic: async (input: unknown) => { h.nudges.push(input); },
     },
     tool: { hook },
-    experimental: { generate: { text: async () => { h.calls++; await h.hold; if (h.fail) throw Error("offline"); return { text: h.answer }; } } },
+    experimental: { generate: { decisions: async () => {
+      h.calls++; await h.hold; if (h.fail) throw Error("offline");
+      return { answers: [typeof h.answer === "number" ? { type: "predicate", name: "blocked", probability: h.answer } : { type: "error", name: "blocked", reason: h.answer }] };
+    } } },
     event: { subscribe: async function* (input: { signal: AbortSignal }) {
       signal = input.signal;
       signal.addEventListener("abort", () => wake(), { once: true });
@@ -131,8 +134,8 @@ test("interrupt/failure/start/delete cancel an in-flight check", async () => {
     await cleanup();
   }
 });
-test("model error and non-YES never nudge", async () => {
-  for (const answer of ["error", "NO", "YES, maybe"]) {
+test("model error, error answer and low probability never nudge", async () => {
+  for (const answer of ["error", "refused", 0.2, 0.79] as const) {
     const { h, end, cleanup } = await harness();
     h.fail = answer === "error";
     h.answer = answer;

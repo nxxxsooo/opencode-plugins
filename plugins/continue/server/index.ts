@@ -1,9 +1,10 @@
 import { define, type Context } from "@opencode/plugin/promise/plugin";
 import type { SessionPrompt } from "@opencode/plugin/promise/session";
 import { Closer, looksOpen, parseOptions, shouldInject } from "./closer.ts";
-import { confirmation, nudge, rule } from "./rule.ts";
+import { blocked, nudge, rule } from "./rule.ts";
 
 type SessionID = SessionPrompt["sessionID"];
+const THRESHOLD = 0.8;
 
 export async function setup(ctx: Context) {
   const options = parseOptions(ctx.options);
@@ -42,12 +43,14 @@ export async function setup(ctx: Context) {
       const text = message.content.filter(part => part.type === "text").map(part => part.text).join("\n");
       if (!looksOpen(text) || !state.current(sessionID, messageID, options.maxNudges) || aborter.signal.aborted) return;
       const split = options.model.indexOf("/");
-      const result = await ctx.experimental.generate.text({
+      const result = await ctx.experimental.generate.decisions({
         model: { providerID: options.model.slice(0, split), id: options.model.slice(split + 1) } as
-          NonNullable<Parameters<Context["experimental"]["generate"]["text"]>[0]["model"]>,
-        prompt: confirmation(text),
+          Parameters<Context["experimental"]["generate"]["decisions"]>[0]["model"],
+        input: [{ type: "text", text }],
+        questions: [blocked],
       }, { signal: aborter.signal });
-      if (result.text.trim() !== "YES" || aborter.signal.aborted) return;
+      const answer = result.answers.find(item => item.name === blocked.name);
+      if (answer?.type !== "predicate" || answer.probability < THRESHOLD || aborter.signal.aborted) return;
       if (!state.consume(sessionID, messageID, options.maxNudges)) return;
       await ctx.session.synthetic({ sessionID, text: nudge(options.questionTool), delivery: "steer", resume: true });
     } catch (error) {
