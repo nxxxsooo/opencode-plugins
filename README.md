@@ -34,6 +34,8 @@ Each plugin installs on its own. To set options, turn an installed plugin string
 
 Community plugins for OpenCode 2.4.4. Files uses macOS file and clipboard actions.
 
+Building a dialog for OpenCode Desktop? See [Dialogs in OpenCode Desktop](docs/gui-dialog-pattern.md) for sizing, layout and handing results to the composer.
+
 Run `bash scripts/check.sh` to install locked dependencies and run tests and type checking for every in-repo plugin. Run `python3 scripts/check-leaks.py` to check the working tree.
 
 ## License
