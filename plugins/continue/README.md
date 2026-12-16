@@ -1,6 +1,6 @@
 # opencode-continue
 
-A server-only OpenCode V2 plugin (`continue`) that asks the model to close real loose ends using the client's native question tool, including free-form answers. Authorized work should proceed directly; finished conversations need no confirmation.
+A server-only OpenCode V2 plugin (`continue`) that asks the model to pose blocking user decisions through the client's native question tool, including free-form answers. Most turns end without a question: optional offers and next steps are omitted, authorized work proceeds directly, and finished work needs no confirmation.
 
 ```sh
 opencode plugin add 'github:nxxxsooo/opencode-plugins#main::path:plugins/continue'
