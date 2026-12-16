@@ -19,12 +19,24 @@ To customize it, use an object entry in the `plugins` array in `~/.config/openco
 
 - `languages`: two distinct language tags in display order. Defaults to `["en", "de"]`.
 - `model`: an optional `provider/model` override. OpenCode chooses its default model when omitted.
+- `replyLanguage`: set to `"follow"` to make replies follow the language you type, Chinese or English. Off when omitted.
 
 Use `/plugins` in OpenCode 2.4.4 to see the Server and TUI roles. Notes generate independently of the conversation.
 
 ## Read the sidebar
 
-Open a primary session and show its sidebar. **Generating…** appears while a note is being prepared. The sidebar shows the latest note for that session. Bare approvals, commands, pasted material and automated messages are skipped. Attachment placeholders such as `[Image 1]`, `[Pasted ~12 lines]` and `[SVG: logo.svg]` are removed before the note is generated, and a message that is only attachments gets no note. OpenCode omits the inline language note from its replies.
+Open a primary session and show its sidebar. **Generating…** appears while a note is being prepared. The sidebar shows the latest note for that session. Bare approvals, commands, pasted material and automated messages are skipped, and the note for an annotation review covers only your comments. Attachment placeholders such as `[Image 1]`, `[Pasted ~12 lines]` and `[SVG: logo.svg]` are removed before the note is generated, and a message that is only attachments gets no note. OpenCode omits the inline language note from its replies.
+
+## Follow the reply language
+
+With `"replyLanguage": "follow"`, each request in a primary session tells the model which language your latest typed message was in, so replies stay in your language when the rest of the context is in another one. Only your own words count:
+
+- A message with Chinese characters is Chinese; three or more English words with none is English. Code, links and quoted strings are ignored.
+- A slash command counts by the arguments you typed, never by its template. Templates are read from `commands/` in the OpenCode config directory and `.opencode/commands/` in the project.
+- An annotation review counts by your comments, never by the text they quote.
+- A message with no language of its own (an approval, a path, a bare command, an automated message) keeps the language of the one before.
+
+Languages other than Chinese and English are not told apart; leave the option off if you write in them.
 
 ## Browse history
 

@@ -1,7 +1,10 @@
 import { define, type Context } from "@opencode/plugin/promise/plugin"
 import type { SessionContext, SessionPrompt } from "@opencode/plugin/promise/session"
 import { historyStore, localTimestamp } from "./history.ts"
-import { notePrompt, parseLanguages, parseNote, typedText } from "./note.ts"
+import { notePrompt, parseLanguages, parseNote } from "./note.ts"
+import {
+  commandDirectories, commandTemplates, detectLanguage, ownText, parseReplyLanguage, replyInstruction, type ReplyLanguage,
+} from "./reply.ts"
 import { LanguageRpc } from "./rpc.ts"
 import { noteStore } from "./store.ts"
 
@@ -18,12 +21,16 @@ export function setupServer(directory?: string) {
       ? { providerID: option.slice(0, split), id: option.slice(split + 1) } as NonNullable<Parameters<Context["generate"]["text"]>[0]["model"]>
       : undefined
     const languages = parseLanguages(ctx.options.languages)
+    const followReply = parseReplyLanguage(ctx.options.replyLanguage)
+    const commands = commandDirectories(ctx.location.directory)
     const store = noteStore(directory)
     const history = historyStore(directory)
     history.seed()
     const lifetime = new AbortController()
     const seen = new Map<string, Set<string>>()
     const pending = new Map<string, number>()
+    const replies = new Map<string, ReplyLanguage>()
+    const recovered = new Map<string, Promise<ReplyLanguage | undefined>>()
     let lastCreated = 0
 
     async function primary(info: Awaited<ReturnType<Context["session"]["get"]>>, agent?: SessionContext["agent"]) {
@@ -82,9 +89,31 @@ export function setupServer(directory?: string) {
       }
     }
 
+    // After a reload the language comes from the Session's stored user messages, newest first.
+    function recover(sessionID: SessionPrompt["sessionID"]) {
+      let language = recovered.get(sessionID)
+      if (!language) {
+        language = ctx.session.context({ sessionID }).then(messages => {
+          const templates = commandTemplates(commands)
+          for (let index = messages.length - 1; index >= 0; index--) {
+            const message = messages[index]!
+            if (message.type !== "user") continue
+            const { text } = ownText(message, templates)
+            const found = text && detectLanguage(text)
+            if (found) return found
+          }
+        }).catch(() => undefined)
+        recovered.set(sessionID, language)
+      }
+      return language
+    }
+
     const prompt = await ctx.session.hook("prompt", event => {
       const { sessionID, messageID } = event
-      const source = typedText({ text: event.prompt.text, metadata: event.metadata })
+      const own = ownText({ text: event.prompt.text, metadata: event.metadata }, commandTemplates(commands))
+      const language = followReply && own.text ? detectLanguage(own.text) : undefined
+      if (language) replies.set(sessionID, language)
+      const source = own.command ? undefined : own.text
       if (!source || seen.get(sessionID)?.has(messageID)) return
       let ids = seen.get(sessionID)
       if (!ids) seen.set(sessionID, ids = new Set())
@@ -94,9 +123,16 @@ export function setupServer(directory?: string) {
       setImmediate(() => { void generate(sessionID, messageID, source, created) })
     })
     const context = await ctx.session.hook("context", async ({ sessionID, system, agent }) => {
-      if (system.some(part => part.type === "text" && part.text === SIDEBAR_INSTRUCTION)) return
+      const add = (text: string) => {
+        if (!system.some(part => part.type === "text" && part.text === text)) system.push({ type: "text", text })
+      }
       try {
-        if (await primary(await ctx.session.get({ sessionID }), agent)) system.push({ type: "text", text: SIDEBAR_INSTRUCTION })
+        if (!await primary(await ctx.session.get({ sessionID }), agent)) return
+        add(SIDEBAR_INSTRUCTION)
+        if (!followReply) return
+        const stored = replies.has(sessionID) ? undefined : await recover(sessionID)
+        const language = replies.get(sessionID) ?? stored
+        if (language) add(replyInstruction(language))
       } catch {
         // Session or agent lookup errors leave the model request unchanged.
       }
@@ -108,6 +144,8 @@ export function setupServer(directory?: string) {
           const { sessionID } = event.data
           seen.delete(sessionID)
           pending.delete(sessionID)
+          replies.delete(sessionID)
+          recovered.delete(sessionID)
         }
       } catch {
         if (!lifetime.signal.aborted) console.warn("[opencode-langbar] Session event stream ended.")

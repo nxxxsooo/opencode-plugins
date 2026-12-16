@@ -60,7 +60,7 @@ export function typedText(input: {
 }): string | undefined {
   const { metadata } = input
   const source = metadata?.source
-  if (input.parentID || input.synthetic || metadata?.synthetic || metadata?.command || metadata?.anotherReference) return
+  if (input.parentID || input.synthetic || metadata?.synthetic || metadata?.command || metadata?.automation || metadata?.anotherReference) return
   if (typeof source === "string" && /^(?:plugin|steer|automation|harness|synthetic|command)(?:[.:/_-]|$)/i.test(source)) return
   const text = input.text.replace(attachment, " ").replace(/[ \t]{2,}/g, " ").trim()
   if (!text || harness.test(text) || approval.test(text) || slashCommand.test(text) || fencedPaste.test(text)) return
