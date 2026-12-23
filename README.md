@@ -1,6 +1,6 @@
 # OpenCode Toolkit
 
-Focused plugins for [OpenCode](https://opencode.ai). Get language feedback in the sidebar, find files changed by recent sessions, and close loose ends through the native question tool.
+Focused plugins for [OpenCode](https://opencode.ai). Get language feedback in the sidebar, find files changed by recent sessions, close loose ends through the native question tool, watch session metrics, label herdr tabs and route models through a gateway.
 
 ## Plugins in this repository
 
@@ -9,6 +9,9 @@ Focused plugins for [OpenCode](https://opencode.ai). Get language feedback in th
 | [opencode-langbar](plugins/langbar/) | Shows two translations or corrections alongside the session and keeps searchable language notes. | `opencode plugin add 'github:nxxxsooo/opencode-plugins#main::path:plugins/langbar'` |
 | [opencode-files](plugins/files/) | Lists files changed by recent sessions and gives you quick actions for each file. | `opencode plugin add 'github:nxxxsooo/opencode-plugins#main::path:plugins/files'` |
 | [opencode-continue](plugins/continue/) | Uses the native question tool when the user has an unresolved decision. | `opencode plugin add 'github:nxxxsooo/opencode-plugins#main::path:plugins/continue'` |
+| [opencode-metrics](plugins/metrics/) | Sidebar metrics for each session: tokens, speed, time to first token, cache, and timing. | `opencode plugin add opencode-metrics@latest` |
+| [OpenCode Herdr Tab Title](plugins/herdr-tab-title/) | Shows the current OpenCode session title on its herdr tab. | `opencode plugin add @nxxxsooo/opencode-herdr-tab-title@latest` |
+| [opencode-gateway-auth](plugins/gateway-auth/) | Keeps OpenCode Go working through your own gateway and keeps OpenAI and Anthropic requests off the official endpoints. | From a local checkout; see its [README](plugins/gateway-auth/README.md#installation). |
 
 Each plugin installs on its own. To set options, turn an installed plugin string into an object with `package` and `options`. Use the `plugins` array in `~/.config/opencode/opencode.jsonc` for Langbar and Continue, and in `~/.config/opencode/cli.json` for Files. The linked READMEs list each plugin's options.
 
@@ -16,9 +19,7 @@ Each plugin installs on its own. To set options, turn an installed plugin string
 
 | Plugin | What it does | Install | Source |
 |---|---|---|---|
-| **opencode-metrics** | Sidebar metrics for each session: tokens, speed, time to first token, cache, and timing. | `opencode plugin add opencode-metrics@latest` | [nxxxsooo/opencode-metrics](https://github.com/nxxxsooo/opencode-metrics) |
 | **Open Annotate** | Annotates replies, documents and webpages, then sends confirmed feedback to the originating session. | `opencode plugin add @nxxxsooo/open-annotate@latest` | [nxxxsooo/open-annotate](https://github.com/nxxxsooo/open-annotate) |
-| **OpenCode Herdr Tab Title** | Shows the current OpenCode session title on its herdr tab. | `opencode plugin add @nxxxsooo/opencode-herdr-tab-title@latest` | [nxxxsooo/opencode-herdr-tab-title](https://github.com/nxxxsooo/opencode-herdr-tab-title) |
 
 ## More from the author
 
@@ -40,4 +41,4 @@ Run `bash scripts/check.sh` to install locked dependencies and run tests and typ
 
 ## License
 
-See each separately published plugin's repository for its license. The packages in this repository do not have a license designation yet.
+opencode-metrics, OpenCode Herdr Tab Title and opencode-gateway-auth are MIT licensed; see the `LICENSE` in each directory. The other packages in this repository do not have a license designation yet. See each separately published plugin's repository for its license.

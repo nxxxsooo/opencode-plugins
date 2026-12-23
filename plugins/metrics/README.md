@@ -14,7 +14,7 @@ English · [简体中文](./README_CN.md)
 
 <br/>
 
-<img src="https://raw.githubusercontent.com/nxxxsooo/opencode-metrics/main/assets/sidebar.png" alt="opencode-metrics sidebar panel in the OpenCode TUI" width="560">
+<img src="https://raw.githubusercontent.com/nxxxsooo/opencode-plugins/main/plugins/metrics/assets/sidebar.png" alt="opencode-metrics sidebar panel in the OpenCode TUI" width="560">
 
 </div>
 
@@ -293,7 +293,7 @@ Install dependencies in your checkout with `bun install --frozen-lockfile`. Usin
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugin": ["/absolute/path/to/opencode-metrics/src"]
+  "plugin": ["/absolute/path/to/opencode-plugins/plugins/metrics/src"]
 }
 ```
 

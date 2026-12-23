@@ -14,7 +14,7 @@
 
 <br/>
 
-<img src="https://raw.githubusercontent.com/nxxxsooo/opencode-metrics/main/assets/sidebar.png" alt="OpenCode TUI 侧边栏中的 opencode-metrics 面板" width="560">
+<img src="https://raw.githubusercontent.com/nxxxsooo/opencode-plugins/main/plugins/metrics/assets/sidebar.png" alt="OpenCode TUI 侧边栏中的 opencode-metrics 面板" width="560">
 
 </div>
 
@@ -271,7 +271,7 @@ bun run init:prefs
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugin": ["/absolute/path/to/opencode-metrics/src"]
+  "plugin": ["/absolute/path/to/opencode-plugins/plugins/metrics/src"]
 }
 ```
 

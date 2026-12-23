@@ -1,0 +1,93 @@
+name: Publish
+on:
+  push:
+    tags: ["metrics-v*", "herdr-tab-title-v*"]
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Verify release tag
+        id: package
+        run: |
+          dir="plugins/${GITHUB_REF_NAME%-v*}"
+          version="$(node -p "require('./$dir/package.json').version")"
+          test "$GITHUB_REF_NAME" = "${dir#plugins/}-v$version"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+      - name: Install and check
+        working-directory: ${{ steps.package.outputs.dir }}
+        run: |
+          if [[ -f bun.lock ]]; then
+            bun install --frozen-lockfile
+            bun run check
+          else
+            npm ci
+            npm run check
+          fi
+      - run: python3 scripts/verify-package.test.py
+      - name: Check existing version
+        id: registry
+        shell: bash
+        working-directory: ${{ steps.package.outputs.dir }}
+        run: |
+          name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          if published="$(npm view "$name@$version" dist.tarball 2>/dev/null)" && test -n "$published"; then
+            mkdir -p "$RUNNER_TEMP/package-check"
+            npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/package-check"
+            curl --fail --location --retry 3 "$published" --output "$RUNNER_TEMP/registry.tgz"
+            # Scoped names pack as scope-name-version.tgz; the directory holds only this archive.
+            python3 "$GITHUB_WORKSPACE/scripts/verify-package.py" "$RUNNER_TEMP"/package-check/*.tgz "$RUNNER_TEMP/registry.tgz"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Diagnose npm trusted publishing
+        if: steps.registry.outputs.exists != 'true'
+        continue-on-error: true
+        working-directory: ${{ steps.package.outputs.dir }}
+        run: |
+          npm --version
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs'
+          const { name } = JSON.parse(readFileSync('package.json', 'utf8'))
+          if (!process.env.ACTIONS_ID_TOKEN_REQUEST_URL) throw new Error('No OIDC endpoint: the job lacks id-token: write')
+          const endpoint = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL)
+          endpoint.searchParams.set('audience', 'npm:registry.npmjs.org')
+          const options = { redirect: 'error', signal: AbortSignal.timeout(15000) }
+          const github = await fetch(endpoint, { ...options, headers: { Authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` } })
+          if (!github.ok) throw new Error(`GitHub OIDC request returned HTTP ${github.status}`)
+          const { value } = await github.json()
+          const claims = JSON.parse(Buffer.from(value.split('.')[1], 'base64url'))
+          const fields = ['repository', 'repository_owner', 'repository_visibility', 'workflow_ref', 'job_workflow_ref', 'ref', 'event_name', 'environment', 'run_attempt']
+          console.log('OIDC claims:', JSON.stringify(Object.fromEntries(fields.map(key => [key, claims[key] ?? null]))))
+          // Same request as npm CLI lib/utils/oidc.js: POST, ID token as bearer, no body.
+          const exchange = await fetch(`https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/${name.replace('/', '%2f')}`,
+            { ...options, method: 'POST', headers: { Authorization: `Bearer ${value}` } })
+          console.log(`npm exchange HTTP ${exchange.status}`)
+          if (!exchange.ok) {
+            const body = await exchange.json().catch(() => ({}))
+            const message = typeof body.message === 'string' ? body.message : typeof body.error === 'string' ? body.error : exchange.statusText
+            console.log('Registry error:', JSON.stringify(message.replaceAll(value, '[redacted]').replace(/(?:npm_\w+|eyJ[\w.-]+)/g, '[redacted]').slice(0, 500)))
+          }
+          JS
+      - name: Publish
+        if: steps.registry.outputs.exists != 'true'
+        working-directory: ${{ steps.package.outputs.dir }}
+        env:
+          NPM_CONFIG_LOGLEVEL: verbose
+        run: npm publish --access public

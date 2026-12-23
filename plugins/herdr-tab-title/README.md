@@ -3,7 +3,7 @@
 **Show the current OpenCode session title on its herdr tab.**
 
 [![npm](https://img.shields.io/npm/v/@nxxxsooo/opencode-herdr-tab-title)](https://www.npmjs.com/package/@nxxxsooo/opencode-herdr-tab-title)
-[![CI](https://github.com/nxxxsooo/opencode-herdr-tab-title/actions/workflows/ci.yml/badge.svg)](https://github.com/nxxxsooo/opencode-herdr-tab-title/actions/workflows/ci.yml)
+[![CI](https://github.com/nxxxsooo/opencode-plugins/actions/workflows/ci-herdr-tab-title.yml/badge.svg)](https://github.com/nxxxsooo/opencode-plugins/actions/workflows/ci-herdr-tab-title.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ## Install
@@ -41,8 +41,8 @@ opencode plugin remove @nxxxsooo/opencode-herdr-tab-title@latest
 Requires Antigravity CLI 1.5.16, Node.js 24.4 or later on `PATH`, and herdr 0.9.5 or later.
 
 ```sh
-git clone https://github.com/nxxxsooo/opencode-herdr-tab-title.git
-agy plugin install ./opencode-herdr-tab-title
+git clone https://github.com/nxxxsooo/opencode-plugins.git
+agy plugin install ./opencode-plugins/plugins/herdr-tab-title
 ```
 
 The hook uses the conversation title saved by agy. It only renames tabs with one pane, so agy workers in a shared tab leave its label alone.

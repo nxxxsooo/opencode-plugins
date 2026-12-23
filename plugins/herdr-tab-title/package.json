@@ -15,11 +15,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/nxxxsooo/opencode-herdr-tab-title.git"
+    "url": "git+https://github.com/nxxxsooo/opencode-plugins.git",
+    "directory": "plugins/herdr-tab-title"
   },
-  "homepage": "https://github.com/nxxxsooo/opencode-herdr-tab-title#readme",
+  "homepage": "https://github.com/nxxxsooo/opencode-plugins/tree/main/plugins/herdr-tab-title#readme",
   "bugs": {
-    "url": "https://github.com/nxxxsooo/opencode-herdr-tab-title/issues"
+    "url": "https://github.com/nxxxsooo/opencode-plugins/issues"
   },
   "keywords": ["opencode", "opencode-plugin", "herdr", "tui"],
   "publishConfig": {

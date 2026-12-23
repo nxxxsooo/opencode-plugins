@@ -4,7 +4,12 @@
   "description": "OpenCode O2 CLI sidebar plugin for real-time LLM token metrics",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/nxxxsooo/opencode-metrics.git"
+    "url": "git+https://github.com/nxxxsooo/opencode-plugins.git",
+    "directory": "plugins/metrics"
+  },
+  "homepage": "https://github.com/nxxxsooo/opencode-plugins/tree/main/plugins/metrics#readme",
+  "bugs": {
+    "url": "https://github.com/nxxxsooo/opencode-plugins/issues"
   },
   "type": "module",
   "main": "./dist/server.js",

@@ -1,9 +1,15 @@
-name: Compatibility
+name: CI metrics
 
 on:
   push:
     branches: [main]
+    paths:
+      - plugins/metrics/**
+      - .github/workflows/ci-metrics.yml
   pull_request:
+    paths:
+      - plugins/metrics/**
+      - .github/workflows/ci-metrics.yml
   workflow_dispatch:
 
 permissions:
@@ -19,6 +25,9 @@ jobs:
           - baseline: o2-stable
             plugin: 2.1.0
     name: ${{ matrix.baseline }}
+    defaults:
+      run:
+        working-directory: plugins/metrics
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
