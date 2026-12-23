@@ -14,7 +14,7 @@ export interface SidebarState {
 const noteProperties = {
   translations: {
     type: "array",
-    minItems: 2,
+    minItems: 1,
     maxItems: 2,
     items: {
       type: "object",
@@ -24,6 +24,9 @@ const noteProperties = {
     },
   },
   reason: { type: "string" },
+  source: { type: "string" },
+  language: { type: "string" },
+  correction: { type: "string" },
 } as const
 
 const text = { type: "string" } as const
@@ -114,7 +117,7 @@ export const LanguageRpc = Rpc.define({
               anyOf: [
                 {
                   type: "object",
-                  properties: { ...noteProperties, ...entryProperties, source: text },
+                  properties: { ...noteProperties, ...entryProperties },
                   required: [...entryRequired, "translations"],
                   additionalProperties: false,
                 },

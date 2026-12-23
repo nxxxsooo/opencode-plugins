@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { notePrompt, parseLanguages, parseNote, typedText } from "../src/note.ts"
-import { note } from "./fixtures.ts"
+import { isNote, notePrompt, parseLanguages, parseNote, targetLanguages, typedText } from "../src/note.ts"
 
 describe("prompt filtering", () => {
   test.each([
@@ -46,28 +45,76 @@ describe("prompt filtering", () => {
   )
 })
 
+const output = (language: string, ...lines: string[]) => [`Language: ${language}`, ...lines].join("\n")
+const zh = "zh: 我昨天去过了。"
+const en = "en: I went there yesterday."
+const de = "de: „Ich war gestern dort.“"
+
+describe("languages", () => {
+  test("defaults to Chinese, English and German and takes two or three", () => {
+    expect(parseLanguages()).toEqual(["zh", "en", "de"])
+    expect(parseLanguages(["FR", "ja"])).toEqual(["fr", "ja"])
+    for (const value of [["en"], ["en", "EN"], ["en-US", "en-GB"], ["zh", "en", "de", "fr"], ["en", "??"], "en"]) {
+      expect(() => parseLanguages(value)).toThrow("two or three distinct language tags")
+    }
+  })
+
+  test.each([
+    ["zh", ["en", "de"]], ["zh-TW", ["en", "de"]], ["en", ["zh", "de"]], ["de", ["zh", "en"]], ["fr", ["zh", "en"]],
+  ])("a message in %s gets cards for %p", (written, targets) => {
+    expect(targetLanguages(written, ["zh", "en", "de"])).toEqual(targets)
+  })
+
+  test("two languages give one card when the message is in one of them", () => {
+    expect(targetLanguages("zh", ["en", "de"])).toEqual(["en", "de"])
+    expect(targetLanguages("en", ["en", "de"])).toEqual(["de"])
+  })
+
+  test("the prompt lists the cards for every message language", () => {
+    const prompt = notePrompt("Hi")
+    expect(prompt).toContain("- zh: \"en: <idiomatic English>\", then \"de: „<idiomatic German>“\"")
+    expect(prompt).toContain("- de: \"zh: <idiomatic Simplified Chinese>\", then \"en: <idiomatic English>\"")
+    expect(prompt).toContain("- any other language: \"zh:")
+  })
+})
+
 describe("model output", () => {
-  test("parses the note and an optional reason", () => {
-    const example = note("I've been there twice.", "„Ich war zweimal dort.“")
-    const lines = `1: ${example.translations[0].text}\n2: ${example.translations[1].text}`
-    expect(parseNote(lines)).toEqual(example)
-    expect(parseNote(`${lines}\nReason: Use the past participle after “have”.`)).toEqual({
-      ...example, reason: "Use the past participle after “have”.",
+  test("takes the message language from the model", () => {
+    expect(parseNote(output("zh", en, de))).toEqual({
+      language: "zh", translations: [{ language: "en", text: "I went there yesterday." }, { language: "de", text: "„Ich war gestern dort.“" }],
     })
+    expect(parseNote(output("de", zh, en))!.translations.map(item => item.language)).toEqual(["zh", "en"])
+    expect(parseNote(output("fr", zh, en))!.language).toBe("fr")
+    expect(parseNote(output("en", "de: „Gut.“"), ["en", "de"])!.translations).toHaveLength(1)
+  })
+
+  test("reads a correction with its reason", () => {
+    const lines = output("en", zh, de, "Correction: I went there yesterday.", "Reason: Use the past tense with “yesterday”.")
+    expect(parseNote(lines, undefined, "I have went there yesterday.")).toMatchObject({
+      correction: "I went there yesterday.", reason: "Use the past tense with “yesterday”.",
+    })
+  })
+
+  test("drops a correction that changes nothing or is for a language not asked for", () => {
+    const fix = ["Correction: I went there yesterday.", "Reason: None."]
+    expect(parseNote(output("en", zh, de, ...fix), undefined, "Well. I went there\nyesterday.")).not.toHaveProperty("correction")
+    expect(parseNote(output("fr", zh, en, "Correction: Salut.", "Reason: None."), undefined, "Slut.")).not.toHaveProperty("reason")
   })
 
   test("recognizes SKIP", () => expect(parseNote("\nSKIP\n")).toBeNull())
 
-  test.each(["1: Hello", "1: Hello\n2: Hallo", "1: Hi\n2: „Hallo“\nExtra"])(
-    "rejects malformed output %s", output => expect(() => parseNote(output)).toThrow("Invalid language note"),
-  )
+  test.each([
+    output("zh", en), output("zh", de, en), output("en", en, de), output("Chinese please", en, de), output("zh", en, "de: Hallo"),
+    output("zh", en, de, "Extra"), output("en", zh, de, "Correction: Fixed."), output("en", zh, de, "Reason: Why."),
+    `${en}\n${de}`,
+  ])("rejects malformed output %s", text => expect(() => parseNote(text)).toThrow("Invalid language note"))
 
-  test("uses configured language tags in order", () => {
-    const pair = parseLanguages(["FR", "ja"])
-    expect(notePrompt("Hi", pair)).toContain("1: <idiomatic French>\n2: <idiomatic Japanese>")
-    expect(parseNote("1: Bonjour\n2: こんにちは", pair)?.translations).toEqual([
-      { language: "fr", text: "Bonjour" }, { language: "ja", text: "こんにちは" },
-    ])
-    expect(() => parseLanguages(["en", "EN"])).toThrow("two distinct language tags")
+  test("notes stored before the original and new ones both load", () => {
+    const pair = [{ language: "en", text: "Hi" }, { language: "de", text: "„Hallo“" }]
+    expect(isNote({ translations: pair, reason: "r" })).toBe(true)
+    expect(isNote({ translations: pair.slice(1), language: "en", correction: "Hi.", reason: "r" })).toBe(true)
+    expect(isNote({ translations: [] })).toBe(false)
+    expect(isNote({ translations: [pair[0], pair[0]] })).toBe(false)
+    expect(isNote({ translations: pair, language: 1 })).toBe(false)
   })
 })

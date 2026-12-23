@@ -1,8 +1,10 @@
 import { Plugin } from "@opencode/plugin/tui"
 import { RGBA, type BoxRenderable, type ColorInput, type ScrollBoxRenderable } from "@opentui/core"
 import { basename } from "node:path"
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
-import { searchText, speechPoints, speechSummary } from "../gui/model.ts"
+import { For, Index, Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
+import {
+  headline, languageLabel, languageTone, searchText, speechPoints, speechSummary,
+} from "../gui/model.ts"
 import type { HistoryEntry } from "./history.ts"
 import type { Note } from "./note.ts"
 import { LanguageRpc, type SidebarState } from "./rpc.ts"
@@ -11,14 +13,17 @@ import { parsePath, SPEECH_MODEL, type SpeechNote } from "./speech.ts"
 export { searchText }
 
 const empty: SidebarState = { pending: false, notes: [], historyCount: 0 }
-// Each sidebar translation folds to this many wrapped lines; the history detail shows everything.
+// Each sidebar card folds to this many wrapped lines; the history detail shows everything.
 const SIDEBAR_LINES = 4
 
 export interface LanguageColors {
   text: ColorInput
   muted: ColorInput
-  first: RGBA
-  second: RGBA
+  /** Badge tones: one per language, and a neutral one for the original. */
+  accent: RGBA
+  warning: RGBA
+  success: RGBA
+  neutral: RGBA
   card?: RGBA
 }
 
@@ -36,11 +41,14 @@ function color(root: unknown, ...keys: string[]): RGBA | undefined {
 export function languageColors(hostTheme: unknown): LanguageColors {
   const text = child(hostTheme, "text")
   const base = color(text, "base") ?? color(text, "default") ?? RGBA.fromHex("#f8f8f2")
+  const muted = color(text, "muted") ?? color(text, "subdued") ?? base
   return {
     text: base,
-    muted: color(text, "muted") ?? color(text, "subdued") ?? base,
-    first: color(text, "action", "primary", "base") ?? color(text, "status", "running") ?? RGBA.fromHex("#8be9fd"),
-    second: color(text, "feedback", "warning", "base") ?? color(text, "feedback", "warning", "default") ?? RGBA.fromHex("#ffb86c"),
+    muted,
+    neutral: muted,
+    success: color(text, "feedback", "success", "base") ?? color(text, "feedback", "success", "default") ?? RGBA.fromHex("#50fa7b"),
+    accent: color(text, "action", "primary", "base") ?? color(text, "status", "running") ?? RGBA.fromHex("#8be9fd"),
+    warning: color(text, "feedback", "warning", "base") ?? color(text, "feedback", "warning", "default") ?? RGBA.fromHex("#ffb86c"),
     // The sidebar sits on background.raised.base; host sidebar cards use the next step up.
     card: color(hostTheme, "background", "raised", "high"),
   }
@@ -111,7 +119,7 @@ function SpeechLines(props: { note: SpeechNote; colors: LanguageColors }) {
   return (
     <box ref={box} width="100%" flexDirection="column" marginTop={1} onSizeChange={() => { if (box) setWidth(box.width) }}>
       <box width="100%" flexDirection="row">
-        <text fg={onBadge(props.colors.first)} bg={props.colors.first} flexShrink={0}><b>{" SPEAKING "}</b></text>
+        <text fg={onBadge(props.colors.accent)} bg={props.colors.accent} flexShrink={0}><b>{" SPEAKING "}</b></text>
         <text fg={props.colors.muted} marginLeft={1} flexShrink={1} wrapMode="none">{truncateLine(props.note.file, Math.max(0, width() - 11))}</text>
       </box>
       <text width="100%" fg={props.colors.text} wrapMode="word">{expanded() ? full() : clamped() ?? full()}</text>
@@ -125,7 +133,7 @@ function SpeechLines(props: { note: SpeechNote; colors: LanguageColors }) {
 }
 
 function SpeechDetail(props: { note: SpeechNote; colors: LanguageColors }) {
-  const Heading = (heading: { title: string }) => <text fg={props.colors.first} marginTop={1}><b>{heading.title}</b></text>
+  const Heading = (heading: { title: string }) => <text fg={props.colors.accent} marginTop={1}><b>{heading.title}</b></text>
   const Body = (body: { text: string }) => <text width="100%" fg={props.colors.text} wrapMode="word">{body.text}</text>
   const Points = (list: { title: string; points: ReturnType<typeof speechPoints> }) => (
     <Show when={list.points.length}>
@@ -163,36 +171,54 @@ function SpeechDetail(props: { note: SpeechNote; colors: LanguageColors }) {
 }
 
 // The history detail shows the note as a raised card; the sidebar keeps it flat on the panel
-// and folds each translation to `limit` lines behind a Show more / Show less toggle.
+// and folds the original and each translation to `limit` lines behind a Show more / Show less toggle.
 function NoteLines(props: { note: Note; colors: LanguageColors; card?: boolean; limit?: number }) {
   const pad = () => props.card ? 1 : 0
   let box: BoxRenderable | undefined
   const [width, setWidth] = createSignal(0)
   const [expanded, setExpanded] = createSignal(false)
-  createEffect(on(() => props.note.translations.map(item => item.text).join("\n"), () => setExpanded(false), { defer: true }))
-  const lines = createMemo(() => props.note.translations.slice(0, 2).map(item => {
-    const label = item.language.toUpperCase()
-    const column = width() - Bun.stringWidth(` ${label} `) - 1
-    const clamped = props.limit && column > 0 ? clampLines(item.text, column, props.limit) : undefined
-    return { label, text: item.text, clamped }
-  }))
+  const cards = createMemo(() => [
+    ...(props.note.source ? [{ label: "ORG", tone: props.colors.neutral, text: props.note.source }] : []),
+    ...props.note.translations.map(item =>
+      ({ label: languageLabel(item.language), tone: props.colors[languageTone(item.language)], text: item.text })),
+  ])
+  createEffect(on(() => cards().map(item => item.text).join("\n"), () => setExpanded(false), { defer: true }))
+  const lines = createMemo(() => {
+    // Badges share one width so the text column lines up.
+    const badge = Math.max(...cards().map(item => Bun.stringWidth(item.label)))
+    const column = width() - badge - 3
+    return cards().map(item => ({
+      ...item,
+      label: item.label.padEnd(badge),
+      clamped: props.limit && column > 0 ? clampLines(item.text, column, props.limit) : undefined,
+    }))
+  })
   const overflow = () => lines().some(line => line.clamped !== undefined)
-  const body = (index: number) => {
-    const line = lines()[index]!
-    return expanded() || line.clamped === undefined ? line.text : line.clamped
-  }
+  const indent = () => Bun.stringWidth(lines()[0]!.label) + 3
   return (
     <box ref={box} width="100%" flexDirection="column" marginTop={1} backgroundColor={props.card ? props.colors.card : undefined}
       paddingTop={pad()} paddingBottom={pad()} paddingLeft={pad() * 2} paddingRight={pad() * 2}
       onSizeChange={() => { if (box) setWidth(box.width - pad() * 4) }}>
-      <Line label={lines()[0]!.label} tone={props.colors.first} body={body(0)} fg={props.colors.text} gap={0} />
-      <Line label={lines()[1]!.label} tone={props.colors.second} body={body(1)} fg={props.colors.text} gap={1} />
+      {/* Index keeps the rows mounted while their folded text follows the width. */}
+      <Index each={lines()}>
+        {(line, index) => (
+          <box width="100%" flexDirection="column" marginTop={index ? 1 : 0}>
+            <Line label={line().label} tone={line().tone} body={expanded() ? line().text : line().clamped ?? line().text} fg={props.colors.text} gap={0} />
+            <Show when={index === 0 && props.note.source && props.note.correction}>
+              <box width="100%" flexDirection="column" paddingLeft={indent()}>
+                <text width="100%" fg={props.colors.success} wrapMode="word"><b>{`✓ ${props.note.correction}`}</b></text>
+                <text width="100%" fg={props.colors.muted} wrapMode="word"><i>{props.note.reason}</i></text>
+              </box>
+            </Show>
+          </box>
+        )}
+      </Index>
       <Show when={overflow()}>
         <box marginTop={1} onMouseDown={event => { event.stopPropagation(); setExpanded(value => !value) }}>
           <text fg={props.colors.muted}>{expanded() ? "▴ Show less" : "▾ Show more"}</text>
         </box>
       </Show>
-      <Show when={props.note.reason}>
+      <Show when={props.note.reason && !props.note.correction}>
         <text width="100%" fg={props.colors.muted} marginTop={1} wrapMode="word"><i>{props.note.reason}</i></text>
       </Show>
     </box>
@@ -220,7 +246,7 @@ export function LanguageSidebar(props: { state: SidebarState; colors: LanguageCo
           <text fg={props.colors.muted}>Listening…</text>
         </Show>
         <Show when={props.state.error}>
-          <text width="100%" fg={props.colors.second} wrapMode="word">{props.state.error}</text>
+          <text width="100%" fg={props.colors.warning} wrapMode="word">{props.state.error}</text>
         </Show>
         <Show when={translation()}>
           {note => <NoteLines note={note()} colors={props.colors} limit={SIDEBAR_LINES} />}
@@ -260,7 +286,7 @@ export function historyRows(entries: readonly HistoryEntry[], columns: number) {
     const description = truncateLine(`${date} · ${entry.title || entry.sessionID}`, Math.min(42, Math.floor(width * 0.6)))
     return {
       value,
-      title: truncateLine(entry.kind === "speech" ? `♪ Speaking: ${entry.overall}` : entry.translations[0].text,
+      title: truncateLine(entry.kind === "speech" ? `♪ Speaking: ${entry.overall}` : headline(entry),
         Math.min(61, width - Bun.stringWidth(description) - 1)),
       description,
     }
@@ -313,13 +339,8 @@ export function HistoryDetail(props: { entry: HistoryEntry; colors: LanguageColo
       </box>
       <scrollbox focused ref={track} height={Math.min(rows(), props.maxHeight)}>
         <box flexDirection="column" width="100%">
-          {entry.kind === "speech" ? <SpeechDetail note={entry} colors={props.colors} /> : (
-            <>
-              <text fg={props.colors.text}><b>What you typed</b></text>
-              <text fg={props.colors.text} wrapMode="word">{entry.source ?? "Not recorded for this note."}</text>
-              <NoteLines note={entry} colors={props.colors} card />
-            </>
-          )}
+          {entry.kind === "speech" ? <SpeechDetail note={entry} colors={props.colors} />
+            : <NoteLines note={entry} colors={props.colors} card />}
         </box>
       </scrollbox>
       <text fg={props.colors.muted}>esc back</text>

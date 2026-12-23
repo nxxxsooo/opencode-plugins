@@ -9,6 +9,12 @@ export interface TranslationNote {
   kind?: never
   translations: readonly Translation[]
   reason?: string
+  /** The message as typed. Notes made before it was stored have none. */
+  source?: string
+  /** The language the message is mainly written in. */
+  language?: string
+  /** The one sentence of the message with a mistake, corrected. */
+  correction?: string
 }
 
 export interface Point {
@@ -35,7 +41,6 @@ export type Entry = Note & {
   sessionID: string
   title: string
   directory: string
-  source?: string
 }
 
 export interface State {
@@ -46,6 +51,22 @@ export interface State {
   notes: Note[]
   historyCount: number
 }
+
+export const baseLanguage = (tag: string) => tag.split("-")[0]!.toLowerCase()
+export const languageLabel = (tag: string) => baseLanguage(tag) === "zh" ? "CN" : tag.toUpperCase()
+/** One colour per language wherever its card sits. */
+export const languageTone = (tag: string) =>
+  baseLanguage(tag) === "zh" ? "success" as const : baseLanguage(tag) === "de" ? "warning" as const : "accent" as const
+
+/** The English wording of a note: its translation, or what was typed in English, corrected if need be. */
+export function englishText(note: TranslationNote): string {
+  const translated = note.translations.find(item => baseLanguage(item.language) === "en")?.text
+  const typed = note.language && baseLanguage(note.language) === "en" ? note.correction ?? note.source : undefined
+  return translated ?? typed ?? note.translations[0]?.text ?? ""
+}
+
+/** Originals this long start folded in the desktop panel. */
+export const longOriginal = (text: string) => text.length > 400 || text.split("\n").length > 6
 
 export const speechPoints = (note: Speech) => [
   ...note.pausing.map(point => ({ ...point, label: `“${point.phrase}”` })),
@@ -65,7 +86,7 @@ export function speechSummary(note: Speech): string {
 export function searchText(entry: Entry): string {
   const parts = entry.kind === "speech"
     ? ["speaking", entry.file, speechSummary(entry)]
-    : [entry.source, ...entry.translations.map(item => item.text)]
+    : [entry.source, entry.correction, ...entry.translations.map(item => item.text)]
   return parts.join(" ").toLowerCase()
 }
 
@@ -79,7 +100,7 @@ export function matching(entries: readonly Entry[], query: string): Entry[] {
 
 export const stamp = (entry: Entry) => entry.time.slice(0, 16).replace("T", " ")
 
-export const headline = (entry: Entry) => entry.kind === "speech" ? entry.overall : entry.translations[0]?.text ?? ""
+export const headline = (entry: Entry) => entry.kind === "speech" ? entry.overall : englishText(entry)
 
 /** A picked or dropped path, quoted so the server reads it back exactly, backslashes included. */
 export const quotePath = (path: string) => `'${path.replaceAll("'", "'\\''")}'`

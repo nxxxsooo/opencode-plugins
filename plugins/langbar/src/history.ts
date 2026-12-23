@@ -18,7 +18,7 @@ export type HistoryEntry = SidebarNote & {
 
 export const HISTORY_LIMIT = 500
 const required = ["time", "sessionID", "title", "directory"]
-const fields = new Set([...required, "source", "translations", "reason"])
+const fields = new Set([...required, "source", "translations", "reason", "language", "correction"])
 const speechFields = new Set([...required, "kind", "file", ...speechKeys])
 
 export function localTimestamp(ms: number): string {

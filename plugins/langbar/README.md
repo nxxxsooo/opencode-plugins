@@ -1,6 +1,6 @@
 # opencode-langbar
 
-OpenCode’s **Language** sidebar shows two versions of messages you write in a primary session, with one useful correction or a short explanation when needed. The default languages are English and German. `/speak` adds feedback on how you say something in a recording you pick.
+OpenCode’s **Language** sidebar shows what you typed in a primary session next to the same message in your other languages, with one correction when what you typed has a real mistake. The default languages are Chinese, English and German. `/speak` adds feedback on how you say something in a recording you pick.
 
 ## Install
 
@@ -13,11 +13,11 @@ To customize it, use an object entry in the `plugins` array in `~/.config/openco
 ```jsonc
 {
   "package": "github:nxxxsooo/opencode-plugins#main::path:plugins/langbar",
-  "options": { "languages": ["fr", "ja"] }
+  "options": { "languages": ["zh", "en", "fr"] }
 }
 ```
 
-- `languages`: two distinct language tags in display order. Defaults to `["en", "de"]`.
+- `languages`: two or three distinct language tags in display order. Defaults to `["zh", "en", "de"]`. See **Cards**.
 - `model`: an optional `provider/model` override. OpenCode chooses its default model when omitted.
 - `historyModel`: the `provider/model` decision model that picks which notes go into history. Defaults to `opencode-go/jev-1.14`.
 - `speechModel`: the `provider/model` that listens to recordings. Defaults to `openai/gpt-6.3-astra`; it must accept audio.
@@ -42,6 +42,21 @@ The panel sends the server a path, not the file, so the format and size rules be
 ## Read the sidebar
 
 Open a primary session and show its sidebar. **Generating…** appears while a note is being prepared. The sidebar shows the latest note for that session. Bare approvals, commands, pasted material and automated messages are skipped, and the note for an annotation review covers only your comments. Attachment placeholders such as `[Image 1]`, `[Pasted ~12 lines]` and `[SVG: logo.svg]` are removed before the note is generated, and a message that is only attachments gets no note. OpenCode omits the inline language note from its replies.
+
+## Cards
+
+A note starts with **ORG**, your message as typed (attachment placeholders removed), followed by the configured languages it is not written in, in configured order:
+
+| You type | Cards |
+| --- | --- |
+| Chinese | ORG, EN, DE |
+| English | ORG, CN, DE |
+| German | ORG, CN, EN |
+| any other language | ORG, CN, EN (the first two configured) |
+
+The note model names the message’s main language, so Chinese with English terms mixed in counts as Chinese. With two languages, a message written in one of them gets ORG and the other one only: with `["en", "de"]`, Chinese gives ORG, EN, DE and English gives ORG, DE.
+
+When a message in one of your languages has a real mistake, the ORG card also shows the corrected sentence and a short reason. A long original starts folded. CN, EN and DE each keep one colour. Notes saved before this have their English and German cards as they were, with ORG when the message was stored.
 
 ## Speaking feedback
 

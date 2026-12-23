@@ -1,7 +1,7 @@
 import plugin from "@opencode/plugin"
 import ui from "@opencode/ui"
 import {
-  fileName, headline, matching, quotePath, speechPoints, stamp, type Entry, type Note, type Speech, type State,
+  fileName, headline, languageLabel, languageTone, longOriginal, matching, quotePath, speechPoints, stamp, type Entry, type Note, type Speech, type State,
 } from "./model"
 
 const RPC = "opencode-langbar"
@@ -22,6 +22,8 @@ interface Pane {
   typed: string
   sending: boolean
   sendError: string
+  /** The original the user unfolded. */
+  unfolded?: string
   request: number
 }
 
@@ -154,19 +156,40 @@ export default plugin.defineWindow(ctx => {
   const heading = (value: string) => text(value, { color: "text-strong", weight: "semibold" })
   const card = (children: (UiNode | null | false)[]) =>
     ui.col({ w: "full", pad: 12, gap: 6, radius: 8, fill: "surface-1", border: "border-weak", borderWidth: 1 }, children)
-  const badge = (label: string, variant: "accent" | "warning" | "neutral", icon?: IconName) =>
+  const badge = (label: string, variant: "accent" | "warning" | "success" | "neutral", icon?: IconName) =>
     ui.row({ w: "full" }, [ui.badge({ text: label, variant, icon })])
   const busy = (label: string) =>
     ui.row({ gap: 8, align: "center", role: "status" }, [ui.loader({ size: 14 }), quiet(label)])
   const failure = (message: string) => text(message, { color: "status-danger", role: "alert" })
 
-  function translations(note: Exclude<Note, Speech>) {
+  function original(view: View, pane: Pane, note: Exclude<Note, Speech>, source: string) {
+    const long = longOriginal(source)
+    const open = pane.unfolded === source
+    return card([
+      badge("ORG", "neutral"),
+      text(source, long && !open ? { maxLines: 6 } : {}),
+      long ? ui.row({ w: "full" }, [ui.button({
+        key: "unfold", text: open ? "Show less" : "Show more", variant: "ghost", size: "small",
+        onPress: view.Handler(() => { pane.unfolded = open ? undefined : source; changed.Fire() }),
+      })]) : null,
+      note.correction ? ui.col({ w: "full", pad: 8, gap: 4, radius: 6, fill: "surface-2" }, [
+        ui.row({ w: "full", gap: 6, align: "start" }, [
+          ui.icon("check", { size: 14, color: "status-success", label: "Correction" }),
+          text(note.correction, { weight: "semibold", color: "text-strong", grow: 1, shrink: true }),
+        ]),
+        note.reason ? quiet(note.reason) : null,
+      ]) : null,
+    ])
+  }
+
+  function translations(view: View, pane: Pane, note: Exclude<Note, Speech>) {
     return [
-      ...note.translations.map((item, i) => card([
-        badge(item.language.toUpperCase(), i ? "warning" : "accent"),
+      note.source ? original(view, pane, note, note.source) : null,
+      ...note.translations.map(item => card([
+        badge(languageLabel(item.language), languageTone(item.language)),
         text(item.text),
       ])),
-      note.reason ? quiet(note.reason) : null,
+      note.reason && !note.correction ? quiet(note.reason) : null,
     ]
   }
 
@@ -194,14 +217,14 @@ export default plugin.defineWindow(ctx => {
     ]
   }
 
-  function latest(pane: Pane) {
+  function latest(view: View, pane: Pane) {
     const state = pane.state!
     const note = state.notes[0]
     return [
       state.pending ? busy("Generating…") : null,
       state.listening ? busy("Listening…") : null,
       state.error ? failure(state.error) : null,
-      ...(note ? note.kind === "speech" ? speech(note) : translations(note) : []),
+      ...(note ? note.kind === "speech" ? speech(note) : translations(view, pane, note) : []),
       !note && !state.pending && !state.listening ? quiet("No notes in this session yet.") : null,
     ]
   }
@@ -255,11 +278,7 @@ export default plugin.defineWindow(ctx => {
         onPress: view.Handler(() => { pane.open = undefined; changed.Fire() }),
       })]),
       quiet([stamp(entry), entry.title || entry.sessionID, entry.directory].filter(Boolean).join(" · ")),
-      ...(entry.kind === "speech" ? speech(entry) : [
-        heading("What you typed"),
-        text(entry.source ?? "Not recorded for this note."),
-        ...translations(entry),
-      ]),
+      ...(entry.kind === "speech" ? speech(entry) : translations(view, pane, entry)),
     ]
   }
 
@@ -316,7 +335,7 @@ export default plugin.defineWindow(ctx => {
           pane.error ? failure(pane.error) : null,
           pane.error ? ui.row({ w: "full" }, [ui.button({ key: "retry", text: "Retry", icon: "refresh", onPress: view.Handler(() => void refresh(pane)) })]) : null,
           ...(!pane.state ? [pane.error ? null : busy("Loading…")]
-            : pane.tab === "latest" ? latest(pane)
+            : pane.tab === "latest" ? latest(view, pane)
             : pane.tab === "speak" ? chooser(view, pane)
             : history(view, pane)),
         ])

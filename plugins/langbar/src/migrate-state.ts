@@ -2,15 +2,14 @@ import {
   existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync,
 } from "node:fs"
 import { join, resolve } from "node:path"
-import { DEFAULT_LANGUAGES, isNote } from "./note.ts"
+import { isNote } from "./note.ts"
 import { STATE_DIRECTORY } from "./store.ts"
 
 function migrateNote(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value
   const { en, de, ...rest } = value as Record<string, unknown>
   if (typeof en !== "string" || typeof de !== "string" || rest.translations !== undefined) return value
-  const [first, second] = DEFAULT_LANGUAGES
-  const note = { ...rest, translations: [{ language: first, text: en }, { language: second, text: de }] }
+  const note = { ...rest, translations: [{ language: "en", text: en }, { language: "de", text: de }] }
   return isNote(note) ? note : value
 }
 

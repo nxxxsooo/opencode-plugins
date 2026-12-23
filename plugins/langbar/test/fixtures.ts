@@ -1,7 +1,9 @@
+import type { Translation } from "../gui/model.ts"
 import type { Note } from "../src/note.ts"
 import type { SpeechNote } from "../src/speech.ts"
 
-export function note(en: string, de: string, reason?: string): Note {
+/** A note as stored before the original was part of it. */
+export function note(en: string, de: string, reason?: string): Note & { translations: [Translation, Translation] } {
   return { translations: [{ language: "en", text: en }, { language: "de", text: de }], ...(reason ? { reason } : {}) }
 }
 

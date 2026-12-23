@@ -213,7 +213,7 @@ test("unloading waits for the temporary session to be removed", async () => {
   await server.stop()
 })
 
-const noteText = async () => ({ text: "1: We should wait, because the data is stale.\n2: „Wir sollten warten.“" })
+const noteText = async () => ({ text: "Language: zh\nen: We should wait, because the data is stale.\nde: „Wir sollten warten.“" })
 const answers = (values: Record<string, number>) => ({
   answers: ["opinion", "narrative", "hard", "idiom", "mistake", "routine", "list"]
     .map(name => ({ name, type: "predicate", probability: values[name] ?? 0 })),

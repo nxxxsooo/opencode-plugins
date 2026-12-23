@@ -15,11 +15,10 @@ const colors = languageColors({
   background: { raised: { base: RGBA.fromHex("#21222c"), high: RGBA.fromHex("#343746") } },
 })
 
-test("theme colours give EN and DE distinct badge tones", () => {
-  expect(colors.first.toString()).not.toBe(colors.second.toString())
-  const fallback = languageColors({})
-  expect(fallback.first).toBeDefined()
-  expect(fallback.second).toBeDefined()
+test("theme colours give each language its own badge tone", () => {
+  for (const set of [colors, languageColors({})]) {
+    expect(new Set([set.accent, set.warning, set.success, set.neutral].map(tone => tone?.toString())).size).toBeGreaterThan(2)
+  }
 })
 
 test("the sidebar renders labelled EN and DE blocks, pending and history at sidebar width", async () => {
@@ -118,11 +117,13 @@ test("the history detail pads its content like a host dialog and sizes to it", a
     expect(frame).toContain("2026-12-03 17:27 · Langbar · /work")
     expect(frame).not.toContain("17:27:42")
     // Side inset 3 plus the card's own 2-cell padding, on the raised card colour.
-    const en = at(" FR  Ajoute un historique")
-    expect(lines[en]!.startsWith("      FR  Ajoute un historique")).toBe(true)
-    expect(frame).toContain(" JA  履歴を追加")
-    expect(lines[en - 1]!.trim()).toBe("")
-    expect(setup.captureSpans().lines[en - 1]!.spans.some(span => span.bg.toString() === colors.card!.toString())).toBe(true)
+    const org = at(" ORG  做个history")
+    const en = at(" FR   Ajoute un historique")
+    expect(en).toBeGreaterThan(org)
+    expect(lines[en]!.startsWith("      FR   Ajoute un historique")).toBe(true)
+    expect(frame).toContain(" JA   履歴を追加")
+    expect(lines[org - 1]!.trim()).toBe("")
+    expect(setup.captureSpans().lines[org - 1]!.spans.some(span => span.bg.toString() === colors.card!.toString())).toBe(true)
     // The text column stops 3 + 2 cells short of the right edge.
     expect(lines.every(line => line.slice(-5).trim() === "")).toBe(true)
     // The dialog sizes to its content: the footer follows the card, not the bottom of the screen.
@@ -273,6 +274,74 @@ test("the speak dialog names the model and then the file that Enter sends", asyn
     setup.mockInput.pressEnter()
     await setup.renderOnce()
     expect(sent).toEqual(["/tmp/My\\ take.mp3"])
+  } finally {
+    setup.renderer.destroy()
+  }
+})
+
+const typedEnglish = {
+  source: "I have went to the warehouse yesterday.",
+  language: "en",
+  correction: "I went to the warehouse yesterday.",
+  reason: "Use the past tense with “yesterday”.",
+  translations: [{ language: "zh", text: "我昨天去了仓库。" }, { language: "de", text: "„Ich war gestern im Lager.“" }],
+}
+
+test("the sidebar shows the original first, its correction, then CN and DE", async () => {
+  const setup = await testRender(() => (
+    <LanguageSidebar colors={colors} openHistory={() => {}} state={{ pending: false, historyCount: 1, notes: [typedEnglish] }} />
+  ), { width: 40, height: 24 })
+  try {
+    await setup.renderOnce()
+    await setup.renderOnce()
+    const frame = setup.captureCharFrame()
+    if (process.env.LANGBAR_SHOW_FRAMES) console.log(frame)
+    const at = (text: string) => frame.split("\n").findIndex(line => line.includes(text))
+    expect(at(" ORG  I have went")).toBeGreaterThan(0)
+    expect(at("✓ I went to the")).toBeGreaterThan(at(" ORG "))
+    expect(at("Use the past tense")).toBeGreaterThan(at("✓ I went"))
+    expect(at(" CN   我昨天")).toBeGreaterThan(at("Use the past tense"))
+    expect(at(" DE   „Ich war")).toBeGreaterThan(at(" CN "))
+    expect(frame.match(/Use the past/g)).toHaveLength(1)
+  } finally {
+    setup.renderer.destroy()
+  }
+})
+
+test("a long original folds like a translation", async () => {
+  const source = Array.from({ length: 12 }, (_, i) => `Paragraph ${i + 1} of a long pasted message.`).join("\n\n")
+  const setup = await testRender(() => (
+    <LanguageSidebar colors={colors} openHistory={() => {}} state={{ pending: false, historyCount: 1, notes: [{ ...typedEnglish, correction: undefined, reason: undefined, source }] }} />
+  ), { width: 38, height: 60 })
+  try {
+    await setup.renderOnce()
+    await setup.renderOnce()
+    const folded = setup.captureCharFrame()
+    if (process.env.LANGBAR_SHOW_FRAMES) console.log(folded)
+    expect(folded).not.toContain("Paragraph 5")
+    const lines = folded.split("\n")
+    const toggle = lines.findIndex(line => line.includes("▾ Show more"))
+    expect(toggle).toBeLessThan(16)
+    await setup.mockMouse.click(3, toggle)
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain("Paragraph 12")
+  } finally {
+    setup.renderer.destroy()
+  }
+})
+
+test("the history detail shows the original once, as its first card", async () => {
+  const setup = await testRender(() => (
+    <HistoryDetail colors={colors} maxHeight={30} entry={{ time: "2026-12-23T10:00:00+08:00", sessionID: "ses_1", title: "Stock", directory: "/work", ...typedEnglish }} />
+  ), { width: 60, height: 24 })
+  try {
+    await setup.renderOnce()
+    await setup.renderOnce()
+    const frame = setup.captureCharFrame()
+    if (process.env.LANGBAR_SHOW_FRAMES) console.log(frame)
+    expect(frame.match(/I have went/g)).toHaveLength(1)
+    expect(frame).toContain(" ORG ")
+    expect(frame).not.toContain("What you typed")
   } finally {
     setup.renderer.destroy()
   }

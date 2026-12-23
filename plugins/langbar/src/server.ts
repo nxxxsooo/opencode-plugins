@@ -66,8 +66,8 @@ export function setupServer(directory?: string) {
               const { messageID: _messageID, created: _created, ...speech } = note
               return speech
             }
-            const { translations, reason } = note
-            return reason ? { translations, reason } : { translations }
+            const { messageID: _messageID, created: _created, ...shown } = note
+            return shown
           }),
         }
       },
@@ -151,9 +151,9 @@ export function setupServer(directory?: string) {
         changed(sessionID)
         const output = await ctx.experimental.generate.text({ model, prompt: notePrompt(source, languages) }, { signal: lifetime.signal })
         if (lifetime.signal.aborted || !seen.get(sessionID)?.has(messageID)) return
-        const note = parseNote(output.text, languages)
+        const note = parseNote(output.text, languages, source)
         if (note) {
-          store.append(sessionID, { ...note, messageID, created })
+          store.append(sessionID, { ...note, source, messageID, created })
           record({
             time: localTimestamp(created), sessionID, title: info.title ?? "",
             directory: info.location.directory ?? ctx.location.directory, source, ...note,

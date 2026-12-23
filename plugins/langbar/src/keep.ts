@@ -1,3 +1,4 @@
+import { englishText } from "../gui/model.ts"
 import type { HistoryEntry } from "./history.ts"
 
 export const HISTORY_MODEL = "opencode-go/jev-1.14"
@@ -77,7 +78,7 @@ export async function judge(decide: Decide, model: Model, entry: HistoryEntry, s
   try {
     const value = {
       ...(entry.source ? { typed: entry.source.slice(0, TEXT_LIMIT) } : {}),
-      english: entry.translations[0].text.slice(0, TEXT_LIMIT),
+      english: englishText(entry).slice(0, TEXT_LIMIT),
     }
     const result = await Promise.race([
       decide({ model, input: [{ type: "json", value }], questions: QUESTIONS }, { signal: limit }), aborted,
