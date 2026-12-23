@@ -12,9 +12,9 @@ afterEach(() => { rmSync(directory, { recursive: true, force: true }) })
 const { kind: _kind, file: _file, ...feedback } = speech
 
 test("dragged, quoted, escaped and home paths parse", () => {
-  const home = "/Users/me"
+  const home = "/tmp/me"
   expect(parsePath("/tmp/a.mp3 ", home)).toBe("/tmp/a.mp3")
-  expect(parsePath("~/take 1.m4a", home)).toBe("/Users/me/take 1.m4a")
+  expect(parsePath("~/take 1.m4a", home)).toBe("/tmp/me/take 1.m4a")
   expect(parsePath("/tmp/My\\ Take\\ \\(2\\).wav", home)).toBe("/tmp/My Take (2).wav")
   expect(parsePath("'/tmp/it'\\''s here.ogg'", home)).toBe("/tmp/it's here.ogg")
   expect(parsePath("'/tmp/back\\slash.ogg'", home)).toBe("/tmp/back\\slash.ogg")
