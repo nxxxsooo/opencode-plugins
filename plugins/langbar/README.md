@@ -22,6 +22,7 @@ To customize it, use an object entry in the `plugins` array in `~/.config/openco
 - `improveModel`: the `provider/model` that writes the **Improve** lessons. Defaults to `model`; a stronger model finds more real mistakes.
 - `historyModel`: the `provider/model` decision model that picks which notes go into history. Defaults to `opencode-go/jev-1.14`.
 - `speechModel`: the `provider/model` that listens to recordings. Defaults to `openai/gpt-6.3-astra`; it must accept audio.
+- `minCharacters` (11), `minHistoryCharacters` (16), `minWords` (3): how long a message must be. See **Short messages**. `0` switches a limit off.
 - `replyLanguage`: set to `"follow"` to make replies follow the language you type, Chinese or English. Off when omitted.
 
 Use `/plugins` in OpenCode 2.6.7 to see the Server and TUI roles. Notes generate independently of the conversation.
@@ -88,9 +89,22 @@ With `"replyLanguage": "follow"`, each request in a primary session tells the mo
 
 Languages other than Chinese and English are not told apart; leave the option off if you write in them.
 
+## Short messages
+
+Short messages are skipped by counting, without calling a model. A Chinese character, an English word and a number each count as 1, and Chinese with English terms mixed in counts as Chinese.
+
+| Message | Note | History check |
+| --- | --- | --- |
+| Chinese, under `minCharacters` | no | no |
+| Chinese, under `minHistoryCharacters` | yes | no, not saved |
+| English or another Latin-script language, under `minWords` | no | no |
+| anything longer | yes | yes |
+
+After a skipped message, **Latest** and **Improve** stay on the previous note. The reply language still follows short messages.
+
 ## Browse history
 
-History keeps what is worth rereading. Every message still gets its note in the sidebar; after the note is shown, `historyModel` checks the message and its translation, and the note is saved when the message explains a view or a problem with its reasons, would be hard to put into English, has an expression worth learning, or is written in English with a real mistake. Short commands, simple questions, status remarks and lists are left out. Speaking notes are always saved, and so is any note the check could not judge. The message text goes to `historyModel` through your OpenCode provider.
+History keeps what is worth rereading. A message left out of history still gets its note in the sidebar, unless it is too short (see **Short messages**). After the note is shown, `historyModel` checks the message and its translation, and the note is saved when the message explains a view or a problem with its reasons, would be hard to put into English, has an expression worth learning, or is written in English with a real mistake. Short commands, simple questions, status remarks and lists are left out. Speaking notes are always saved, and so is any note the check could not judge. The message text goes to `historyModel` through your OpenCode provider.
 
 To apply the same check to an existing history, run this from the package while OpenCode is running:
 

@@ -237,7 +237,7 @@ async function judged(decide: () => Promise<unknown>, options: Record<string, un
     text: noteText,
     decisions: async input => { asked = input; await gate; return decide() },
   })
-  await server.prompt("ses_primary", "数据是旧的，所以我们应该先等一下。")
+  await server.prompt("ses_primary", "这份数据是旧的，所以我们应该先等一下。")
   // The note is on screen while the judgement is still open.
   const state = await until(() => server.rpc().get({ sessionID: "ses_primary" }), state => state.notes.length === 1 && !state.pending)
   expect(state.historyCount).toBe(0)
@@ -263,6 +263,34 @@ test("an ordinary note is shown but left out of history", async () => {
   await expect(start({ historyModel: "nope" })).rejects.toThrow("historyModel must be provider/model")
 })
 
+test("a short message calls no model and leaves the last note; a slightly longer one is not judged", async () => {
+  let notes = 0
+  let judgements = 0
+  const server = await start({ replyLanguage: "follow" }, {}, undefined, {
+    text: async () => { notes++; return noteText() },
+    decisions: async () => { judgements++; return { answers: [] } },
+  })
+  const get = () => server.rpc().get({ sessionID: "ses_primary" })
+  try {
+    await server.prompt("ses_primary", "这份数据是旧的，所以我们应该先等一下。")
+    await until(get, state => state.historyCount === 1 && !state.pending)
+    await server.prompt("ses_primary", "looks good")
+    await server.prompt("ses_primary", "还有哪些需要处理")
+    await Bun.sleep(20)
+    expect([notes, judgements]).toEqual([1, 1])
+    expect((await get()).typed.text).toBe("这份数据是旧的，所以我们应该先等一下。")
+    expect((await server.system("ses_primary", "lead"))[1]).toBe(replyInstruction("zh"))
+
+    await server.prompt("ses_primary", "刚才又重新点了，还是不行啊")
+    const state = await until(get, state => state.typed.text.startsWith("刚才") && !state.pending)
+    await Bun.sleep(20)
+    expect([notes, judgements]).toEqual([2, 1])
+    expect(state.historyCount).toBe(1)
+  } finally {
+    await server.stop()
+  }
+})
+
 test("a note is saved when the judgement fails or answers are missing", async () => {
   expect((await judged(async () => { throw new Error("down") })).history).toContain("data is stale")
   expect((await judged(async () => ({ answers: [] }))).history).toContain("data is stale")
@@ -270,7 +298,7 @@ test("a note is saved when the judgement fails or answers are missing", async ()
 
 test("unloading does not wait for an open judgement and keeps the note", async () => {
   const server = await start({}, {}, undefined, { text: noteText, decisions: () => new Promise(() => {}) })
-  await server.prompt("ses_primary", "数据是旧的，所以我们应该先等一下。")
+  await server.prompt("ses_primary", "这份数据是旧的，所以我们应该先等一下。")
   await until(() => server.rpc().get({ sessionID: "ses_primary" }), state => state.notes.length === 1)
   await server.cleanup()
   expect(readFileSync(join(server.directory, "history.jsonl"), "utf8")).toContain("data is stale")
@@ -294,7 +322,7 @@ async function noted(keep: boolean, respond: () => Promise<{ text: string }>) {
   }
   const decisions = async () => answers(keep ? {} : { routine: 0.9 })
   const server = await start({}, {}, undefined, { text, decisions: keep ? async () => ({ answers: [] }) : decisions })
-  await server.prompt("ses_primary", "数据是旧的，所以我们应该先等一下。")
+  await server.prompt("ses_primary", "这份数据是旧的，所以我们应该先等一下。")
   const state = await until(() => server.rpc().get({ sessionID: "ses_primary" }),
     state => !!state.typed && !state.pending && (!keep || state.historyCount === 1))
   return { server, prompts, key: { sessionID: "ses_primary", time: state.typed.time as string }, state, text }
@@ -304,9 +332,9 @@ test("a message history dropped is still the newest typed note and can be analys
   const { server, key, state, prompts } = await noted(false, async () => ({ text: lesson }))
   try {
     expect(state.historyCount).toBe(0)
-    expect(state.typed.text).toBe("数据是旧的，所以我们应该先等一下。")
+    expect(state.typed.text).toBe("这份数据是旧的，所以我们应该先等一下。")
     expect(await server.rpc().analyze(key)).toEqual({ analysis: parsed })
-    expect(prompts[0]).toContain(JSON.stringify("数据是旧的，所以我们应该先等一下。"))
+    expect(prompts[0]).toContain(JSON.stringify("这份数据是旧的，所以我们应该先等一下。"))
     const file = join(server.directory, "analyses.jsonl")
     expect(statSync(file).mode & 0o777).toBe(0o600)
   } finally {
@@ -361,7 +389,7 @@ test("lessons use improveModel, notes keep model, and lessons fall back to model
     }
     const server = await start({ model: "test/fast", improveModel }, {}, undefined, { text })
     try {
-      await server.prompt("ses_primary", "数据是旧的，所以我们应该先等一下。")
+      await server.prompt("ses_primary", "这份数据是旧的，所以我们应该先等一下。")
       const state = await until(() => server.rpc().get({ sessionID: "ses_primary" }), state => !!state.typed && !state.pending)
       await server.rpc().analyze({ sessionID: "ses_primary", time: state.typed.time })
       expect(used).toEqual({

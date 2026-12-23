@@ -4,6 +4,7 @@ import { englishText, type AnalysisResult } from "../gui/model.ts"
 import { analysisPrompt, analysisStore, analysisTexts, parseAnalysis } from "./analysis.ts"
 import { historyStore, localTimestamp, type HistoryEntry } from "./history.ts"
 import { HISTORY_MODEL, judge } from "./keep.ts"
+import { parseLimits, worth } from "./length.ts"
 import { notePrompt, parseLanguages, parseNote } from "./note.ts"
 import {
   commandDirectories, commandTemplates, detectLanguage, ownText, parseReplyLanguage, replyInstruction, type ReplyLanguage,
@@ -36,6 +37,7 @@ export function setupServer(directory?: string) {
     const speechModel = parseModel(ctx.options.speechModel, "speechModel") ?? parseModel(SPEECH_MODEL, "speechModel")!
     const historyModel = parseModel(ctx.options.historyModel, "historyModel") ?? parseModel(HISTORY_MODEL, "historyModel")!
     const languages = parseLanguages(ctx.options.languages)
+    const limits = parseLimits(ctx.options)
     const followReply = parseReplyLanguage(ctx.options.replyLanguage)
     const commands = commandDirectories(ctx.location.directory)
     const store = noteStore(directory)
@@ -215,7 +217,7 @@ export function setupServer(directory?: string) {
         const note = parseNote(output.text, languages, source)
         if (note) {
           store.append(sessionID, { ...note, source, messageID, created })
-          record({
+          if (worth(source, limits).history) record({
             time: localTimestamp(created), sessionID, title: info.title ?? "",
             directory: info.location.directory ?? ctx.location.directory, source, ...note,
           })
@@ -257,7 +259,7 @@ export function setupServer(directory?: string) {
       const language = followReply && own.text ? detectLanguage(own.text) : undefined
       if (language) replies.set(sessionID, language)
       const source = own.command ? undefined : own.text
-      if (!source || seen.get(sessionID)?.has(messageID)) return
+      if (!source || !worth(source, limits).note || seen.get(sessionID)?.has(messageID)) return
       let ids = seen.get(sessionID)
       if (!ids) seen.set(sessionID, ids = new Set())
       ids.add(messageID)
