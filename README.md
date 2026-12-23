@@ -1,12 +1,12 @@
 # OpenCode Toolkit
 
-Focused plugins for [OpenCode](https://opencode.ai). Get language feedback in the sidebar, find files changed by recent sessions, close loose ends through the native question tool, watch session metrics, label herdr tabs and route models through a gateway.
+Focused plugins for [OpenCode](https://opencode.ai). Get language feedback beside the session, find files changed by recent sessions, close loose ends through the native question tool, watch session metrics, label herdr tabs and route models through a gateway.
 
 ## Plugins in this repository
 
 | Plugin | What it does | Install |
 |---|---|---|
-| [opencode-langbar](plugins/langbar/) | Shows two translations or corrections alongside the session and keeps searchable language notes. | `opencode plugin add 'github:nxxxsooo/opencode-plugins#main::path:plugins/langbar'` |
+| [opencode-langbar](plugins/langbar/) | Shows what you typed in your other languages, with corrections, in the TUI sidebar and a desktop panel. Adds short English lessons, feedback on recordings and a searchable history. | `opencode plugin add 'github:nxxxsooo/opencode-plugins#main::path:plugins/langbar'` |
 | [opencode-files](plugins/files/) | Lists files changed by recent sessions and gives you quick actions for each file. | `opencode plugin add 'github:nxxxsooo/opencode-plugins#main::path:plugins/files'` |
 | [opencode-continue](plugins/continue/) | Uses the native question tool when the user has an unresolved decision. | `opencode plugin add 'github:nxxxsooo/opencode-plugins#main::path:plugins/continue'` |
 | [opencode-metrics](plugins/metrics/) | Sidebar metrics for each session: tokens, speed, time to first token, cache, and timing. | `opencode plugin add opencode-metrics@latest` |

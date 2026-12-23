@@ -1,0 +1,8 @@
+#:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "langbar"
+name = "Language"
+version = "0.3.0"
+contract = "1.22"
+entry = "init.ts"
+description = "Language notes and speaking feedback in a session panel"
+capabilities = ["server-rpc"]

@@ -2,12 +2,15 @@ import { mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync,
 import { homedir } from "node:os"
 import { join } from "node:path"
 import type { Note } from "./note.ts"
+import type { SpeechNote } from "./speech.ts"
 
 export const NOTE_LIMIT = 20
 export const SESSION_TTL = 14 * 24 * 60 * 60 * 1000
 export const STATE_DIRECTORY = join(homedir(), ".local", "state", "opencode-langbar")
 
-export interface StoredNote extends Note {
+export type SidebarNote = Note | SpeechNote
+
+export type StoredNote = SidebarNote & {
   messageID: string
   created: number
 }

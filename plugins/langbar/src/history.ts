@@ -4,10 +4,11 @@ import {
 } from "node:fs"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
-import { isNote, type Note } from "./note.ts"
-import { STATE_DIRECTORY, type StoredNote } from "./store.ts"
+import { isNote } from "./note.ts"
+import { isFeedback, speechKeys } from "./speech.ts"
+import { STATE_DIRECTORY, type SidebarNote, type StoredNote } from "./store.ts"
 
-export interface HistoryEntry extends Note {
+export type HistoryEntry = SidebarNote & {
   time: string
   sessionID: string
   title: string
@@ -17,7 +18,8 @@ export interface HistoryEntry extends Note {
 
 export const HISTORY_LIMIT = 500
 const required = ["time", "sessionID", "title", "directory"]
-const fields = new Set([...required, "source", "translations", "reason"])
+const fields = new Set([...required, "source", "translations", "reason", "language", "correction"])
+const speechFields = new Set([...required, "kind", "file", ...speechKeys])
 
 export function localTimestamp(ms: number): string {
   const offset = -new Date(ms).getTimezoneOffset()
@@ -27,16 +29,34 @@ export function localTimestamp(ms: number): string {
   )
 }
 
-function isEntry(value: unknown): value is HistoryEntry {
+export function isEntry(value: unknown): value is HistoryEntry {
   if (!value || typeof value !== "object") return false
   const entry = value as Record<string, unknown>
+  const speech = entry.kind === "speech"
   return required.every(key => typeof entry[key] === "string") &&
-    Object.keys(entry).every(key => fields.has(key)) &&
+    Object.keys(entry).every(key => (speech ? speechFields : fields).has(key)) &&
     Number.isFinite(Date.parse(entry.time as string)) &&
-    (entry.source === undefined || typeof entry.source === "string") && isNote(entry)
+    (speech
+      ? typeof entry.file === "string" && isFeedback(entry)
+      : (entry.source === undefined || typeof entry.source === "string") && isNote(entry))
 }
 
 const encode = (entry: HistoryEntry) => JSON.stringify(entry) + "\n"
+
+export function appendLine(directory: string, file: string, line: string) {
+  mkdirSync(directory, { recursive: true, mode: 0o700 })
+  const fd = openSync(file, "a+", 0o600)
+  try {
+    const { size } = fstatSync(fd)
+    const tail = Buffer.alloc(1)
+    // Preserve an incomplete line left by an interrupted write; the reader
+    // can skip it without losing the first successful append after it.
+    const separator = size > 0 && readSync(fd, tail, 0, 1, size - 1) === 1 && tail[0] !== 10 ? "\n" : ""
+    writeFileSync(fd, separator + line)
+  } finally {
+    closeSync(fd)
+  }
+}
 
 export function historyStore(directory = STATE_DIRECTORY, warn = console.warn) {
   const file = join(directory, "history.jsonl")
@@ -99,17 +119,7 @@ export function historyStore(directory = STATE_DIRECTORY, warn = console.warn) {
     seed,
     append(entry: HistoryEntry) {
       seed()
-      const fd = openSync(file, "a+", 0o600)
-      try {
-        const { size } = fstatSync(fd)
-        const tail = Buffer.alloc(1)
-        // Preserve an incomplete line left by an interrupted write; the reader
-        // can skip it without losing the first successful append after it.
-        const separator = size > 0 && readSync(fd, tail, 0, 1, size - 1) === 1 && tail[0] !== 10 ? "\n" : ""
-        writeFileSync(fd, separator + encode(entry))
-      } finally {
-        closeSync(fd)
-      }
+      appendLine(directory, file, encode(entry))
     },
     read() {
       seed()
