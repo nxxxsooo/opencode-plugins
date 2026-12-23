@@ -100,7 +100,9 @@ export function matching(entries: readonly Entry[], query: string): Entry[] {
 
 export const stamp = (entry: Entry) => entry.time.slice(0, 16).replace("T", " ")
 
-export const headline = (entry: Entry) => entry.kind === "speech" ? entry.overall : englishText(entry)
+/** A history row: the message as typed, on one line. */
+export const headline = (entry: Entry) =>
+  entry.kind === "speech" ? entry.overall : entry.source?.replace(/\s+/g, " ").trim() || englishText(entry)
 
 /** A picked or dropped path, quoted so the server reads it back exactly, backslashes included. */
 export const quotePath = (path: string) => `'${path.replaceAll("'", "'\\''")}'`

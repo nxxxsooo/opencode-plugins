@@ -33,9 +33,11 @@ test("history search needs every word, across typed and speaking notes", () => {
   expect(matching([typed, spoken], "donnerstag speaking")).toEqual([])
 })
 
-test("history rows show the local time and the first line of a note", () => {
+test("history rows show the local time and the message as typed", () => {
   expect(stamp(typed)).toBe("2026-12-23 09:12")
-  expect(headline(typed)).toBe("Send the quote on Thursday.")
+  expect(headline(typed)).toBe("send quote thursday")
+  expect(headline({ ...typed, source: "周四\n\n发报价" })).toBe("周四 发报价")
+  expect(headline({ ...typed, source: undefined })).toBe("Send the quote on Thursday.")
   expect(headline(spoken)).toBe(speech.overall)
 })
 

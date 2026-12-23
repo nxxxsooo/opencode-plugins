@@ -93,7 +93,7 @@ bun src/filter-history.ts /absolute/path/to/other-directory --apply # backs up h
 
 Notes added while it runs are kept. `--model provider/model`, `--concurrency 8` and `--history /path/to/history.jsonl` are optional.
 
-Click **History (N)**, run `/language`, or press `Ctrl+X` then `H` (the binding follows your OpenCode leader key). Search the latest 500 notes by original text, translation or speaking feedback. Speaking entries are marked **♪ Speaking**. Press Enter on a row for the full note and Esc to go back to the list.
+Click **History (N)**, run `/language`, or press `Ctrl+X` then `H` (the binding follows your OpenCode leader key). Search the latest 500 notes by original text, translation or speaking feedback. Each row shows the message as typed. Speaking entries are marked **♪ Speaking**. Press Enter on a row for the full note and Esc to go back to the list.
 
 `~/.local/state/opencode-langbar/history.jsonl` is an append-only file on the OpenCode server. Each line contains `time` (ISO 8601 with a local offset), `sessionID`, `title`, `directory`, `source`, ordered `translations` (`language` and `text`), and `reason` when present. Each note keeps the language tags it was created with. Speaking lines have `"kind": "speech"` and, instead of `source`, `translations` and `reason`: `file` (the file name only, never the path or audio), `overall`, `strength`, `pausing` (`at`, `phrase`, `heard`, `aim`), `pronunciation` (the same plus `word`) and `practice`. The first run seeds history from existing session notes. Seeded entries have no `source`, and their title and directory are blank. The separate session cache keeps up to 20 notes and expires after 14 days.
 
