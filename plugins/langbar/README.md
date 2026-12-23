@@ -19,6 +19,7 @@ To customize it, use an object entry in the `plugins` array in `~/.config/openco
 
 - `languages`: two or three distinct language tags in display order. Defaults to `["zh", "en", "de"]`. See **Cards**.
 - `model`: an optional `provider/model` override. OpenCode chooses its default model when omitted.
+- `improveModel`: the `provider/model` that writes the **Improve** lessons. Defaults to `model`; a stronger model finds more real mistakes.
 - `historyModel`: the `provider/model` decision model that picks which notes go into history. Defaults to `opencode-go/jev-1.14`.
 - `speechModel`: the `provider/model` that listens to recordings. Defaults to `openai/gpt-6.3-astra`; it must accept audio.
 - `replyLanguage`: set to `"follow"` to make replies follow the language you type, Chinese or English. Off when omitted.
@@ -63,7 +64,7 @@ When a message in one of your languages has a real mistake, the ORG card also sh
 
 The desktop panel’s **Improve** tab studies the English of one message: what you typed if it was English, otherwise the English version and what a Chinese speaker would likely get wrong saying it. It shows the newest typed message of the session, or an older one opened from History, with up to 2 grammar patterns, 4 words or collocations and 2 better expressions, explained in Simplified Chinese. A part with nothing worth saying is left out. The TUI has no analysis.
 
-Nothing is generated until the tab is on screen. The message goes to `model` once; the result, including “nothing worth adding”, is stored in `~/.local/state/opencode-langbar/analyses.jsonl` (`sessionID`, `time`, `analysis`, mode 0600) and reused. Failures are not stored; use **Retry**. The message is read from the server’s own session notes or history, so a note that has expired from the session cache and was left out of history can no longer be analysed.
+Nothing is generated until the tab is on screen. The message goes to `improveModel` once; the result, including “nothing worth adding”, is stored in `~/.local/state/opencode-langbar/analyses.jsonl` (`sessionID`, `time`, `analysis`, mode 0600) and reused. Failures are not stored; use **Retry**. The message is read from the server’s own session notes or history, so a note that has expired from the session cache and was left out of history can no longer be analysed.
 
 ## Speaking feedback
 

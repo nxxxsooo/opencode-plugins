@@ -14,7 +14,7 @@ import { noteStore } from "./store.ts"
 
 export const SIDEBAR_INSTRUCTION = "This client shows the user's language note in a side panel. Leave any inline language note out of your replies."
 
-export const ANALYSIS_TIMEOUT = 60_000
+export const ANALYSIS_TIMEOUT = 120_000
 
 // Shared by every location's plugin instance, so two opens of one entry make one model call.
 const analysing = new Map<string, Promise<AnalysisResult>>()
@@ -32,6 +32,7 @@ export function setupServer(directory?: string) {
   return async (ctx: Context) => {
     const model = parseModel(ctx.options.model, "model") as
       NonNullable<Parameters<Context["generate"]["text"]>[0]["model"]> | undefined
+    const improveModel = parseModel(ctx.options.improveModel, "improveModel") as typeof model ?? model
     const speechModel = parseModel(ctx.options.speechModel, "speechModel") ?? parseModel(SPEECH_MODEL, "speechModel")!
     const historyModel = parseModel(ctx.options.historyModel, "historyModel") ?? parseModel(HISTORY_MODEL, "historyModel")!
     const languages = parseLanguages(ctx.options.languages)
@@ -83,7 +84,7 @@ export function setupServer(directory?: string) {
         if (!note) return { error: "This note is no longer stored." }
         if (note.kind === "speech") return { error: "Speaking notes have no analysis." }
         const output = await ctx.experimental.generate.text(
-          { model, prompt: analysisPrompt(note) },
+          { model: improveModel, prompt: analysisPrompt(note) },
           { signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(ANALYSIS_TIMEOUT)]) },
         )
         lifetime.signal.throwIfAborted()

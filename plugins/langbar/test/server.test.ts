@@ -16,7 +16,7 @@ async function start(
   stored: Record<string, unknown[]> = {},
   listening: () => Promise<{ text: string }> = async () => ({ text: "" }),
   models: {
-    text?: (input: { prompt: string }) => Promise<{ text: string }>
+    text?: (input: { prompt: string; model?: unknown }) => Promise<{ text: string }>
     decisions?: (input: any) => Promise<unknown>
   } = {},
   reuse?: string,
@@ -348,6 +348,29 @@ test("a failure is reported, not stored, and a retry asks again; an empty result
     expect(prompts).toHaveLength(2)
   } finally {
     await server.stop()
+  }
+})
+
+test("lessons use improveModel, notes keep model, and lessons fall back to model", async () => {
+  for (const improveModel of ["test/strong", undefined]) {
+    const used: Record<string, unknown> = {}
+    const text = async ({ prompt, model }: { prompt: string; model?: unknown }) => {
+      const isLesson = prompt.startsWith("Write a short English lesson")
+      used[isLesson ? "lesson" : "note"] = model
+      return isLesson ? { text: lesson } : noteText()
+    }
+    const server = await start({ model: "test/fast", improveModel }, {}, undefined, { text })
+    try {
+      await server.prompt("ses_primary", "数据是旧的，所以我们应该先等一下。")
+      const state = await until(() => server.rpc().get({ sessionID: "ses_primary" }), state => !!state.typed && !state.pending)
+      await server.rpc().analyze({ sessionID: "ses_primary", time: state.typed.time })
+      expect(used).toEqual({
+        note: { providerID: "test", id: "fast" },
+        lesson: { providerID: "test", id: improveModel ? "strong" : "fast" },
+      })
+    } finally {
+      await server.stop()
+    }
   }
 })
 
