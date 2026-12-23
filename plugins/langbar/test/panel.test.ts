@@ -179,3 +179,20 @@ test("History opens an older entry in Improve and goes back; speaking entries ha
   await app.press("entry-1")
   expect(await app.buttons()).not.toContain("improve")
 })
+
+test("the clearer Chinese version comes before the English points, and alone is not an empty result", async () => {
+  const app = panel()
+  app.state.typed = first
+  await app.draw()
+  await app.tab("improve")
+  app.asked[0]!.answer({ analysis: { ...lesson("first pattern"), tidy: "说得更清楚的一条" } })
+  const shown = await app.text()
+  expect(shown).toContain("CN\n说得更清楚的一条")
+  expect(shown.indexOf("说得更清楚的一条")).toBeLessThan(shown.indexOf("first pattern"))
+  app.state.typed = second
+  await app.update()
+  await app.draw()
+  app.asked[1]!.answer({ analysis: { ...empty, tidy: "第二条，更清楚" } })
+  expect(await app.text()).toContain("第二条，更清楚")
+  expect(await app.text()).not.toContain("Nothing worth adding")
+})

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { analysisPrompt, parseAnalysis } from "../src/analysis.ts"
+import { analysisPrompt, parseAnalysis, wantsTidy } from "../src/analysis.ts"
 import { analysisKey, analysisSections } from "../gui/model.ts"
 
 const entry = {
@@ -38,4 +38,27 @@ test("a replacement for words the message lacks, or for the same words, is dropp
 test("one message has one key however its offset is written", () => {
   expect(analysisKey({ sessionID: "a", time: "2026-12-23T10:00:00.000+08:00" }))
     .toBe(analysisKey({ sessionID: "a", time: "2026-12-23T02:00:00.000+00:00" }))
+})
+
+describe("the message said more clearly in Chinese", () => {
+  const long = "是否也加上cn，去清理整理我的输入 我也是有点 想不清楚 prompt优化在执行是否应存在"
+  const note = (source: string) => ({ source, translations: [{ language: "en", text: "Should we add it?" }] })
+
+  test("is asked for only when a Chinese message is long enough and complete", () => {
+    expect(wantsTidy(note(long))).toBe(true)
+    expect(analysisPrompt(note(long))).toContain("\nC | <")
+    for (const source of ["我们下周再过一下。", "Should we also add a card that cleans up what I typed, or is that too much for one tab to show at once, given how narrow it is?", long.repeat(100)]) {
+      expect(wantsTidy(note(source))).toBe(false)
+      expect(analysisPrompt(note(source))).not.toContain("\nC | <")
+    }
+  })
+
+  test("is read beside the lesson, with or without English points", () => {
+    const empty = { grammar: [], vocabulary: [], expression: [] }
+    expect(parseAnalysis("C | 要不要加 CN 卡？\nC | A|B 两种都行。\nNONE", [long], true)).toEqual({ ...empty, tidy: "要不要加 CN 卡？\nA|B 两种都行。" })
+    expect(parseAnalysis("C | 要不要加 CN 卡？", [long], true).tidy).toBe("要不要加 CN 卡？")
+    expect(parseAnalysis("C | 要不要加？\nG | let's + verb | 提建议。", [long], true)).toMatchObject({ tidy: "要不要加？", grammar: [{ pattern: "let's + verb" }] })
+    expect(parseAnalysis(`C | ${long}\nNONE`, [long], true)).toEqual(empty)
+    expect(() => parseAnalysis("C | 要不要加？", [long])).toThrow("Invalid analysis")
+  })
 })

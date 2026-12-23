@@ -65,6 +65,8 @@ When a message in one of your languages has a real mistake, the ORG card also sh
 
 The desktop panel’s **Improve** tab studies the English of one message: what you typed if it was English, otherwise the English version and what a Chinese speaker would likely get wrong saying it. It shows the newest typed message of the session, or an older one opened from History, with up to 2 grammar patterns, 4 words or collocations and 2 better expressions, explained in Simplified Chinese. A part with nothing worth saying is left out. The TUI has no analysis.
 
+A Chinese message of 26 characters or more also gets a **CN** card at the top: the same message said more clearly, to practise putting things well. It adds nothing you did not say and keeps your questions and doubts. It is only for you to read; the conversation always receives your message exactly as typed. It comes from the same model call, and is left out when the message is already clear.
+
 Nothing is generated until the tab is on screen. The message goes to `improveModel` once; the result, including “nothing worth adding”, is stored in `~/.local/state/opencode-langbar/analyses.jsonl` (`sessionID`, `time`, `analysis`, mode 0600) and reused. Failures are not stored; use **Retry**. The message is read from the server’s own session notes or history, so a note that has expired from the session cache and was left out of history can no longer be analysed.
 
 ## Speaking feedback

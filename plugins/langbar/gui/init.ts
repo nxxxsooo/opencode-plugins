@@ -94,7 +94,7 @@ export default plugin.defineWindow(ctx => {
     changed.Fire()
     try {
       const { sessionID, time } = message
-      analyses.set(key, await call<AnalysisResult>(pane, "analyze", { sessionID, time }, 90))
+      analyses.set(key, await call<AnalysisResult>(pane, "analyze", { sessionID, time }, 130))
     } catch {
       analyses.set(key, { error: "Could not analyse this message." })
     }
@@ -299,6 +299,7 @@ export default plugin.defineWindow(ctx => {
     const result = analyses.get(key)
     // Only a tab on screen asks for an analysis; a result is kept under its own message.
     if (active && !result) task.defer(() => void analyse(pane, message))
+    const tidy = result?.analysis?.tidy
     const sections = result?.analysis ? analysisSections(result.analysis) : []
     return [
       pane.older ? ui.col({ w: "full", gap: 4 }, [
@@ -315,7 +316,8 @@ export default plugin.defineWindow(ctx => {
         key: "analyse-retry", text: "Retry", icon: "refresh", size: "small",
         onPress: view.Handler(() => { analyses.delete(key); void analyse(pane, message) }),
       })]) : null,
-      result?.analysis && !sections.length ? quiet(ANALYSIS_EMPTY) : null,
+      result?.analysis && !sections.length && !tidy ? quiet(ANALYSIS_EMPTY) : null,
+      tidy ? card([badge(languageLabel("zh"), languageTone("zh")), text(tidy)]) : null,
       ...sections.map(section => card([
         badge(section.title, "neutral"),
         ...section.points.map(point => ui.col({ w: "full", gap: 2, pt: 4 }, [

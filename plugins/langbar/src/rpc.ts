@@ -158,6 +158,7 @@ export const LanguageRpc = Rpc.define({
           analysis: {
             type: "object",
             properties: {
+              tidy: text,
               grammar: { type: "array", items: record(["pattern", "explanation"]) },
               vocabulary: { type: "array", items: record(["term", "meaning", "example"]) },
               expression: { type: "array", items: record(["instead", "phrase", "use"]) },

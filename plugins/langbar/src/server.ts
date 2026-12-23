@@ -1,7 +1,7 @@
 import { define, type Context } from "@opencode/plugin/promise/plugin"
 import type { SessionContext, SessionPrompt } from "@opencode/plugin/promise/session"
 import { englishText, type AnalysisResult } from "../gui/model.ts"
-import { analysisPrompt, analysisStore, analysisTexts, parseAnalysis } from "./analysis.ts"
+import { analysisPrompt, analysisStore, analysisTexts, parseAnalysis, wantsTidy } from "./analysis.ts"
 import { historyStore, localTimestamp, type HistoryEntry } from "./history.ts"
 import { HISTORY_MODEL, judge } from "./keep.ts"
 import { parseLimits, worth } from "./length.ts"
@@ -90,7 +90,7 @@ export function setupServer(directory?: string) {
           { signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(ANALYSIS_TIMEOUT)]) },
         )
         lifetime.signal.throwIfAborted()
-        const analysis = parseAnalysis(output.text, analysisTexts(note))
+        const analysis = parseAnalysis(output.text, analysisTexts(note), wantsTidy(note))
         analyses.add(sessionID, at, analysis)
         return { analysis }
       } catch (error) {

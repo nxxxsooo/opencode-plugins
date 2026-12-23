@@ -47,6 +47,8 @@ export const ANALYSIS_LIMITS = { grammar: 2, vocabulary: 4, expression: 2 }
 
 /** What one message can teach about the user's English. Explanations are in Chinese. */
 export interface Analysis {
+  /** A longer Chinese message said more clearly, in Chinese. */
+  tidy?: string
   grammar: { pattern: string; explanation: string }[]
   vocabulary: { term: string; meaning: string; example: string }[]
   expression: { instead: string; phrase: string; use: string }[]

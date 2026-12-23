@@ -2,13 +2,28 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { ANALYSIS_LIMITS, baseLanguage, type Analysis, type TranslationNote } from "../gui/model.ts"
 import { appendLine, localTimestamp } from "./history.ts"
+import { chineseLength } from "./length.ts"
 import { STATE_DIRECTORY } from "./store.ts"
 
 const TEXT_LIMIT = 4000
+/** Shorter Chinese messages have nothing to reorder. */
+const TIDY_MINIMUM = 26
 
 const englishOf = (note: TranslationNote) => note.translations.find(item => baseLanguage(item.language) === "en")?.text
 
 export const analysisTexts = (note: TranslationNote) => [note.source, englishOf(note), note.correction]
+
+/** Whether the message is also said more clearly in Chinese. One cut off by the limit is not. */
+export const wantsTidy = ({ source = "" }: TranslationNote) =>
+  source.length <= TEXT_LIMIT && (chineseLength(source) ?? 0) >= TIDY_MINIMUM
+
+const TIDY = [
+  "Before those lines, also write \"typed\" again in clear Simplified Chinese, so the writer sees how to put the same thing better. This part is not about English, and NONE never replaces it. Use one or more lines, one per paragraph:",
+  "C | <the message in clear Chinese>",
+  "Say what the writer said, as the writer, to the same reader: put the main point first, join broken phrases, cut repetition and filler, fix dictation errors only when the intended word is certain.",
+  "Keep every request, reason, condition, name, number and technical term. Keep a question a question, and keep doubt, hesitation and tone: \"是不是可以\" must not become an instruction. Add nothing: no goals, steps, reasons or politeness that are not there. Where the meaning is unclear, leave their words.",
+  "Write plain spoken Chinese, the way a clear colleague would type it: no headings, no formal report wording, never longer than the original. Leave the C lines out when the message is already clear.",
+]
 
 export function analysisPrompt(entry: TranslationNote): string {
   return [
@@ -33,6 +48,7 @@ export function analysisPrompt(entry: TranslationNote): string {
     "A V term appears in the English text, or is the word their own wording was missing. No product names.",
     "An E replacement keeps the same meaning and facts: never change who or what is meant, and never add information. Skip it unless it is clearly better, not merely different.",
     `At most ${ANALYSIS_LIMITS.grammar} G lines, ${ANALYSIS_LIMITS.vocabulary} V lines and ${ANALYSIS_LIMITS.expression} E lines. Fewer good points are better than filling every slot.`,
+    ...(wantsTidy(entry) ? TIDY : []),
     "Every point must be true and specific to this message. No generic advice, no praise, no scores.",
     "",
     JSON.stringify({
@@ -50,13 +66,19 @@ const chinese = (value: string) => value.length <= 300 && han.test(value)
 const plain = (text: string) => text.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ")
 
 /** \`texts\` are the message's own wordings: a replacement must be for words found in one of them. */
-export function parseAnalysis(output: string, texts: readonly (string | undefined)[]): Analysis {
+export function parseAnalysis(output: string, texts: readonly (string | undefined)[], tidied = false): Analysis {
   const fail = () => new Error("Invalid analysis")
   const analysis: Analysis = { grammar: [], vocabulary: [], expression: [] }
-  const text = output.trim()
-  if (text === "NONE") return analysis
-  if (!text) throw fail()
-  for (const line of text.split(/\r?\n/).filter(line => line.trim())) {
+  const lines = output.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+  if (!lines.length) throw fail()
+  if (tidied) {
+    const paragraphs = lines.filter(line => /^C\s*\|/.test(line)).map(line => line.replace(/^C\s*\|\s*/, ""))
+    const tidy = paragraphs.filter(Boolean).join("\n")
+    if (han.test(tidy) && plain(tidy) !== plain(texts[0] ?? "").trim()) analysis.tidy = tidy
+    lines.splice(0, lines.length, ...lines.filter(line => !/^C\s*\|/.test(line)))
+  }
+  if (!lines.length || (lines.length === 1 && lines[0] === "NONE")) return analysis
+  for (const line of lines) {
     const [tag, ...fields] = line.split("|").map(field => field.trim())
     if (fields.some(field => !field || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(field))) throw fail()
     const [a, b, c] = fields as [string, string, string]
@@ -80,9 +102,11 @@ const shapes = {
 } as const
 
 function isAnalysis(value: unknown): value is Analysis {
-  if (!value || typeof value !== "object" || Object.keys(value).length !== 3) return false
+  if (!value || typeof value !== "object") return false
+  const { tidy, ...parts } = value as Record<string, unknown>
+  if ((tidy !== undefined && (typeof tidy !== "string" || !tidy)) || Object.keys(parts).length !== 3) return false
   return Object.entries(shapes).every(([name, keys]) => {
-    const points = (value as Record<string, unknown>)[name]
+    const points = parts[name]
     return Array.isArray(points) && points.length <= ANALYSIS_LIMITS[name as keyof typeof shapes] &&
       points.every(point => !!point && typeof point === "object" && Object.keys(point).length === keys.length &&
         keys.every(key => typeof point[key] === "string" && point[key]))
