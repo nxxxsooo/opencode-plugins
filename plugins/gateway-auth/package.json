@@ -1,0 +1,51 @@
+{
+  "name": "opencode-gateway-auth",
+  "version": "1.1.0",
+  "description": "OpenCode plugin: route OpenCode Go through a configured gateway (Sub2API) and keep openai/anthropic traffic on their configured endpoints.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nxxxsooo/opencode-plugins.git",
+    "directory": "plugins/gateway-auth"
+  },
+  "bugs": {
+    "url": "https://github.com/nxxxsooo/opencode-plugins/issues"
+  },
+  "homepage": "https://github.com/nxxxsooo/opencode-plugins/tree/main/plugins/gateway-auth#readme",
+  "scripts": {
+    "build": "tsc",
+    "prepublishOnly": "npm run build",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "check": "npm test && npm run typecheck && npm pack --dry-run"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-go",
+    "sub2api",
+    "openai",
+    "anthropic",
+    "guard",
+    "auth",
+    "plugin"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@opencode/plugin": "2.4.4"
+  },
+  "devDependencies": {
+    "@types/node": "^25.5.0",
+    "typescript": "^5.9.3"
+  }
+}
