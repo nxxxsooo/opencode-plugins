@@ -6,11 +6,12 @@
   "exports": {
     ".": "./src/server.ts",
     "./server": "./src/server.ts",
-    "./tui": "./src/tui.tsx"
+    "./tui": "./src/tui.tsx",
+    "./gui-experimental": "./gui/plugin.toml"
   },
   "scripts": {
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p gui"
   },
   "dependencies": {
     "@opencode/plugin": "2.6.7",

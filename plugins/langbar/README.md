@@ -24,6 +24,20 @@ To customize it, use an object entry in the `plugins` array in `~/.config/openco
 
 Use `/plugins` in OpenCode 2.6.7 to see the Server and TUI roles. Notes generate independently of the conversation.
 
+## Desktop app
+
+The same package adds a **Language** panel to the OpenCode desktop app. The first time, the app asks **Enable plugin "Language"?**; its only capability is `server-rpc` (calling langbar's own server methods). Nothing from the panel runs until you click **Enable**. The desktop app runs GUI plugins only from its own local server, not from one you connect to by URL.
+
+Open the side panel and pick **Language** (under **More…** in a narrow window). It is offered in primary sessions only and has three tabs:
+
+- **Latest**: **Generating…**, **Listening…**, errors, and the newest note in full.
+- **Speak**: choose one recording with **Choose recording…**, drop one from Finder, or enter its path. The panel shows the file name and the model, and nothing is sent until you click **Send**. There is no microphone recording.
+- **History**: search, then click a row for the full note.
+
+`/speak` opens the **Speak** tab and `/language` opens **History**.
+
+The panel sends the server a path, not the file, so the format and size rules below apply unchanged. For a session on a server on another computer, the picker and drop area are hidden and you enter a path on that server.
+
 ## Read the sidebar
 
 Open a primary session and show its sidebar. **Generating…** appears while a note is being prepared. The sidebar shows the latest note for that session. Bare approvals, commands, pasted material and automated messages are skipped, and the note for an annotation review covers only your comments. Attachment placeholders such as `[Image 1]`, `[Pasted ~12 lines]` and `[SVG: logo.svg]` are removed before the note is generated, and a message that is only attachments gets no note. OpenCode omits the inline language note from its replies.

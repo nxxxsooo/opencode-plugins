@@ -2,10 +2,13 @@ import { Plugin } from "@opencode/plugin/tui"
 import { RGBA, type BoxRenderable, type ColorInput, type ScrollBoxRenderable } from "@opentui/core"
 import { basename } from "node:path"
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
+import { searchText, speechPoints, speechSummary } from "../gui/model.ts"
 import type { HistoryEntry } from "./history.ts"
 import type { Note } from "./note.ts"
 import { LanguageRpc, type SidebarState } from "./rpc.ts"
 import { parsePath, SPEECH_MODEL, type SpeechNote } from "./speech.ts"
+
+export { searchText }
 
 const empty: SidebarState = { pending: false, notes: [], historyCount: 0 }
 // Each sidebar translation folds to this many wrapped lines; the history detail shows everything.
@@ -95,21 +98,6 @@ export function clampLines(text: string, width: number, limit: number): string |
     : shorter !== kept ? `${shorter}…`
     : truncateLine(`${kept} ${lines[limit]}`, width)
   return [...lines.slice(0, limit - 1), last].join("\n")
-}
-
-const speechPoints = (note: SpeechNote) => [
-  ...note.pausing.map(point => ({ ...point, label: `“${point.phrase}”` })),
-  ...note.pronunciation.map(point => ({ ...point, label: `${point.word} (“${point.phrase}”)` })),
-]
-
-export function speechSummary(note: SpeechNote): string {
-  const points = speechPoints(note).map(point => `${point.at} ${point.label}: ${point.heard} → ${point.aim}`)
-  return [
-    note.overall,
-    `✓ ${note.strength}`,
-    ...(points.length ? points : ["Nothing clear to fix."]),
-    `Practice: ${note.practice}`,
-  ].join("\n")
 }
 
 // The sidebar folds a speaking note to the height of two folded translations.
@@ -281,13 +269,6 @@ export function historyRows(entries: readonly HistoryEntry[], columns: number) {
 
 // Matches the host DialogLayout: 3-cell side inset, one blank row between sections and at the bottom.
 const DIALOG_INSET = 3
-
-export function searchText(entry: HistoryEntry): string {
-  const parts = entry.kind === "speech"
-    ? ["speaking", entry.file, speechSummary(entry)]
-    : [entry.source, ...entry.translations.map(item => item.text)]
-  return parts.join(" ").toLowerCase()
-}
 
 export function SpeakDialog(props: { model: string; colors: LanguageColors; submit: (path: string) => void }) {
   const [value, setValue] = createSignal("")
