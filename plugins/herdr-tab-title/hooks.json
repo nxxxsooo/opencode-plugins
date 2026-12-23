@@ -1,0 +1,25 @@
+{
+  "herdr-tab-title": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node agy-hook.js SessionStart",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node agy-hook.js PreInvocation",
+        "timeout": 5
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node agy-hook.js Stop",
+        "timeout": 5
+      }
+    ]
+  }
+}

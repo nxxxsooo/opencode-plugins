@@ -10,7 +10,7 @@ import sys
 
 
 RULES = {
-    "absolute-home-path": r"/(?:Users|home)/[^/\s<>'\"`]+|(?i:[A-Z]:\\users\\)",
+    "absolute-home-path": r"(?<!/xdg)/(?:Users|home)/[^/\s<>'\"`]+|(?i:[A-Z]:\\users\\)",
     "personal-documents-path": r"[~]/Documents/",
     "personal-name": r"\b" + "ming" + r"[\s_-]*" + "jian" + r"\b|邵明" + "健",
     "personal-tool": r"\b" + "mj" + r"-(?:files|team|writer|session|accounts)\b",
@@ -23,9 +23,11 @@ RULES = {
 }
 IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
 EMAIL = re.compile(r"(?<![\w@])[\w.%+-]+@(?:[\w-]+\.)+[a-z]{2,}(?![\w-])", re.IGNORECASE)
-# Public project links and package scopes are intentional. Example addresses
-# and the public GitHub SSH endpoint are the only email exceptions.
-ALLOWED_EMAILS = {"git@github.com", "user@example.com"}
+# Public project links, package scopes and author credits are intentional.
+# Example addresses, the public GitHub SSH endpoint and an upstream npm
+# deprecation notice kept in a lockfile are the only email exceptions.
+ALLOWED_EMAILS = {"git@github.com", "user@example.com", "pass@gateway.example", "i@izs.me"}
+AUTHOR_CREDIT = re.compile(r'''(?:©|Copyright \(c\) \d{4}) Ming''' r'''jian Shao|"author": "Ming''' r'''jian"''')
 
 
 def main():
@@ -46,7 +48,8 @@ def main():
             continue
         checked += 1
         for number, line in enumerate(data.decode("utf-8", errors="replace").splitlines(), 1):
-            matches = [key for key, rule in rules.items() if rule.search(line)]
+            uncredited = AUTHOR_CREDIT.sub("", line)
+            matches = [key for key, rule in rules.items() if rule.search(uncredited)]
             if any(email.group().lower() not in ALLOWED_EMAILS for email in EMAIL.finditer(line)):
                 matches.append("email-address")
             for match in IPV4.finditer(line):

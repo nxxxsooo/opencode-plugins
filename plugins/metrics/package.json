@@ -1,0 +1,103 @@
+{
+  "name": "opencode-metrics",
+  "version": "0.9.5",
+  "description": "OpenCode O2 CLI sidebar plugin for real-time LLM token metrics",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nxxxsooo/opencode-plugins.git",
+    "directory": "plugins/metrics"
+  },
+  "homepage": "https://github.com/nxxxsooo/opencode-plugins/tree/main/plugins/metrics#readme",
+  "bugs": {
+    "url": "https://github.com/nxxxsooo/opencode-plugins/issues"
+  },
+  "type": "module",
+  "main": "./dist/server.js",
+  "types": "./dist/server.d.ts",
+  "exports": {
+    ".": "./dist/server.js",
+    "./tui": "./src/tui.tsx",
+    "./server": "./dist/server.js"
+  },
+  "files": [
+    "dist/server.js",
+    "dist/server.d.ts",
+    "dist/chunk-*.js",
+    "src/model-identity.ts",
+    "src/model-identity-rpc.ts",
+    "src/model-json-scanner.ts",
+    "src/model-evidence.ts",
+    "src/ws-observer.ts",
+    "dist/tui.d.ts",
+    "src/tui.tsx",
+    "src/theme-tokens.ts",
+    "src/tui-preferences.ts",
+    "src/tui-prefs-io.ts",
+    "src/badge-contrast.ts",
+    "src/assistant-progress.ts",
+    "src/collector.ts",
+    "src/collector-state.ts",
+    "src/config.ts",
+    "src/event-bus.ts",
+    "src/event-handlers.ts",
+    "src/logger.ts",
+    "src/metrics.ts",
+    "src/live-speed.ts",
+    "src/turn-state.ts",
+    "src/request-state.ts",
+    "src/request-updates.ts",
+    "src/session-hydration.ts",
+    "src/session-timing.ts",
+    "src/session-tree.ts",
+    "src/types.ts",
+    "src/event-shapes.ts",
+    "src/opencode-compat.ts",
+    "src/components/SidebarMetrics.tsx",
+    "src/components/StatRow.tsx",
+    "src/scripts/init-tui-preferences.ts",
+    "README.md",
+    "README_CN.md",
+    "TROUBLESHOOTING.md"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "check": "bun test && bun run typecheck && bun run build && npm pack --dry-run",
+    "init:prefs": "OPENCODE_TUI_PREFERENCES_FILE=${OPENCODE_TUI_PREFERENCES_FILE:-$HOME/.config/opencode/tui-preferences.jsonc} bun run src/scripts/init-tui-preferences.ts",
+    "prepublishOnly": "bun test && bun run typecheck && bun run build"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.4.2",
+    "@opencode/theme": "2.4.2",
+    "@opentui/core": "0.9.9",
+    "@opentui/solid": "0.9.9",
+    "@types/bun": "latest",
+    "tsup": "latest",
+    "typescript": "^5.0.0"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "1.9.0",
+    "@opentelemetry/semantic-conventions": "1.43.0",
+    "@traceloop/node-server-sdk": "0.27.0",
+    "comment-json": "^5.0.0",
+    "solid-js": "^1.9.16"
+  },
+  "peerDependencies": {
+    "@opencode/plugin": "^2.4.0",
+    "@opentui/core": ">=0.9.4",
+    "@opentui/solid": ">=0.9.4"
+  },
+  "peerDependenciesMeta": {
+    "@opencode/plugin": {
+      "optional": true
+    },
+    "@opentui/core": {
+      "optional": true
+    },
+    "@opentui/solid": {
+      "optional": true
+    }
+  }
+}

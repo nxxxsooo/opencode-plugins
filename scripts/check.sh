@@ -9,8 +9,13 @@ for plugin in "$@"; do
   (
     cd "$plugin"
     printf '\n%s\n' "== ${plugin%/} =="
-    bun install --frozen-lockfile
-    bun test
-    bun run typecheck
+    if [[ -f bun.lock ]]; then
+      bun install --frozen-lockfile
+      bun test
+      bun run typecheck
+    else
+      npm ci
+      npm run check
+    fi
   )
 done
