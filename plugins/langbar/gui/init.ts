@@ -1,13 +1,13 @@
 import plugin from "@opencode/plugin"
 import ui from "@opencode/ui"
 import {
-  fileName, headline, languageLabel, languageTone, longOriginal, matching, quotePath, speechPoints, stamp, type Entry, type Note, type Speech, type State,
+  ANALYSIS_EMPTY, analysisKey, analysisSections, typedOf, fileName, headline, languageLabel, languageTone, longOriginal, matching, quotePath, speechPoints, stamp, type AnalysisResult, type Entry, type Typed, type Note, type Speech, type State, type TranslationNote,
 } from "./model"
 
 const RPC = "opencode-langbar"
 const AUDIO = ["wav", "mp3", "m4a", "ogg"]
 
-type Tab = "latest" | "speak" | "history"
+type Tab = "latest" | "improve" | "speak" | "history"
 
 interface Pane {
   sessionId: string
@@ -17,6 +17,8 @@ interface Pane {
   error: string
   entries?: Entry[]
   open?: Entry
+  /** An older message the Improve tab shows instead of the session's newest. */
+  older?: Entry & TranslationNote
   /** A path from the file picker or a drop. A typed path lives in the editor. */
   picked: string
   typed: string
@@ -37,6 +39,8 @@ export default plugin.defineWindow(ctx => {
   const pathEditor = ctx.CreateEditor()
   const searchEditor = ctx.CreateEditor()
   const panes = new Map<string, Pane>()
+  /** By message: empty while the request is open. */
+  const analyses = new Map<string, AnalysisResult>()
   let shown: Pane | undefined
   let requestedTab: Tab | undefined
 
@@ -48,9 +52,9 @@ export default plugin.defineWindow(ctx => {
     return Servers.Endpoint(session(sessionId)?.serverId)?.sameMachine ?? Server.IsLocal()
   }
 
-  async function call<T>(pane: Pane, method: string, input: object): Promise<T> {
+  async function call<T>(pane: Pane, method: string, input: object, timeout = 30): Promise<T> {
     const response = await Server.RpcAsync(RPC, method, input, {
-      directory: pane.directory, server: session(pane.sessionId)?.serverId, timeout: 30,
+      directory: pane.directory, server: session(pane.sessionId)?.serverId, timeout,
     })
     if (!response.ok) throw new Error(response.error || `HTTP ${response.status}`)
     return response.json.output as T
@@ -83,9 +87,24 @@ export default plugin.defineWindow(ctx => {
     return pane
   }
 
+  async function analyse(pane: Pane, message: Typed) {
+    const key = analysisKey(message)
+    if (analyses.has(key)) return
+    analyses.set(key, {})
+    changed.Fire()
+    try {
+      const { sessionID, time } = message
+      analyses.set(key, await call<AnalysisResult>(pane, "analyze", { sessionID, time }, 90))
+    } catch {
+      analyses.set(key, { error: "Could not analyse this message." })
+    }
+    changed.Fire()
+  }
+
   function show(tab: Tab, pane: Pane) {
     pane.tab = tab
     pane.open = undefined
+    pane.older = undefined
     changed.Fire()
     void refresh(pane)
   }
@@ -271,12 +290,62 @@ export default plugin.defineWindow(ctx => {
     ]
   }
 
+  function improve(view: View, pane: Pane, active: boolean) {
+    const newest = pane.state!.typed
+    const message: Typed | undefined = pane.older ? typedOf(pane.older)
+      : newest && { sessionID: pane.sessionId, ...newest }
+    if (!message) return [pane.state!.pending ? busy("Generating…") : quiet("No typed message in this session yet.")]
+    const key = analysisKey(message)
+    const result = analyses.get(key)
+    // Only a tab on screen asks for an analysis; a result is kept under its own message.
+    if (active && !result) task.defer(() => void analyse(pane, message))
+    const sections = result?.analysis ? analysisSections(result.analysis) : []
+    return [
+      pane.older ? ui.col({ w: "full", gap: 4 }, [
+        quiet(`Older note: ${stamp(pane.older)} · ${pane.older.title || pane.older.sessionID}`),
+        ui.row({ w: "full" }, [ui.button({
+          key: "newest", text: "Latest message", icon: "arrow-left", variant: "ghost", size: "small",
+          onPress: view.Handler(() => { pane.older = undefined; changed.Fire() }),
+        })]),
+      ]) : null,
+      card([badge("ORG", "neutral"), text(message.text, { maxLines: 3 })]),
+      !result?.analysis && !result?.error ? busy("Analysing…") : null,
+      result?.error ? failure(result.error) : null,
+      result?.error ? ui.row({ w: "full" }, [ui.button({
+        key: "analyse-retry", text: "Retry", icon: "refresh", size: "small",
+        onPress: view.Handler(() => { analyses.delete(key); void analyse(pane, message) }),
+      })]) : null,
+      result?.analysis && !sections.length ? quiet(ANALYSIS_EMPTY) : null,
+      ...sections.map(section => card([
+        badge(section.title, "neutral"),
+        ...section.points.map(point => ui.col({ w: "full", gap: 2, pt: 4 }, [
+          text(point.head, { weight: "semibold", color: "text-strong" }),
+          quiet(point.note),
+          point.extra ? text(point.extra, { size: 12 }) : null,
+        ])),
+      ])),
+    ]
+  }
+
   function detail(view: View, pane: Pane, entry: Entry) {
     return [
-      ui.row({ w: "full" }, [ui.button({
-        key: "back", text: "History", icon: "arrow-left", variant: "ghost", size: "small",
-        onPress: view.Handler(() => { pane.open = undefined; changed.Fire() }),
-      })]),
+      ui.row({ w: "full", gap: 8 }, [
+        ui.button({
+          key: "back", text: "History", icon: "arrow-left", variant: "ghost", size: "small",
+          onPress: view.Handler(() => { pane.open = undefined; changed.Fire() }),
+        }),
+        entry.kind === "speech" ? null : ui.button({
+          key: "improve", text: "Improve", size: "small",
+          onPress: view.Handler(() => {
+            const newest = pane.state?.typed
+            const isNewest = newest && analysisKey({ sessionID: pane.sessionId, ...newest }) === analysisKey(entry)
+            pane.older = isNewest ? undefined : entry
+            pane.open = undefined
+            pane.tab = "improve"
+            changed.Fire()
+          }),
+        }),
+      ]),
       quiet([stamp(entry), entry.title || entry.sessionID, entry.directory].filter(Boolean).join(" · ")),
       ...(entry.kind === "speech" ? speech(entry) : translations(view, pane, entry)),
     ]
@@ -318,7 +387,7 @@ export default plugin.defineWindow(ctx => {
         task.defer(() => show(tab, pane))
       }
       task.defer(() => follow(pane))
-      return view.Memo("panel", `${props.sessionId}:${changed.Version()}:${pathEditor.Version()}:${searchEditor.Version()}`, () => {
+      return view.Memo("panel", `${props.sessionId}:${props.active}:${changed.Version()}:${pathEditor.Version()}:${searchEditor.Version()}`, () => {
         const count = pane.state?.historyCount
         return ui.col({ w: "full", h: "full", pad: 16, gap: 12, scrollY: true, fill: "bg-base" }, [
           ui.tabs({
@@ -327,6 +396,7 @@ export default plugin.defineWindow(ctx => {
             variant: "underline",
             items: [
               { id: "latest", label: "Latest" },
+              { id: "improve", label: "Improve" },
               { id: "speak", label: "Speak" },
               { id: "history", label: count === undefined ? "History" : `History (${count})` },
             ],
@@ -336,6 +406,7 @@ export default plugin.defineWindow(ctx => {
           pane.error ? ui.row({ w: "full" }, [ui.button({ key: "retry", text: "Retry", icon: "refresh", onPress: view.Handler(() => void refresh(pane)) })]) : null,
           ...(!pane.state ? [pane.error ? null : busy("Loading…")]
             : pane.tab === "latest" ? latest(view, pane)
+            : pane.tab === "improve" ? improve(view, pane, props.active)
             : pane.tab === "speak" ? chooser(view, pane)
             : history(view, pane)),
         ])

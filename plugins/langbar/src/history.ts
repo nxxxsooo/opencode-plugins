@@ -43,6 +43,21 @@ export function isEntry(value: unknown): value is HistoryEntry {
 
 const encode = (entry: HistoryEntry) => JSON.stringify(entry) + "\n"
 
+export function appendLine(directory: string, file: string, line: string) {
+  mkdirSync(directory, { recursive: true, mode: 0o700 })
+  const fd = openSync(file, "a+", 0o600)
+  try {
+    const { size } = fstatSync(fd)
+    const tail = Buffer.alloc(1)
+    // Preserve an incomplete line left by an interrupted write; the reader
+    // can skip it without losing the first successful append after it.
+    const separator = size > 0 && readSync(fd, tail, 0, 1, size - 1) === 1 && tail[0] !== 10 ? "\n" : ""
+    writeFileSync(fd, separator + line)
+  } finally {
+    closeSync(fd)
+  }
+}
+
 export function historyStore(directory = STATE_DIRECTORY, warn = console.warn) {
   const file = join(directory, "history.jsonl")
   let snapshot: { key: string; result: ReturnType<typeof scan> } | undefined
@@ -104,17 +119,7 @@ export function historyStore(directory = STATE_DIRECTORY, warn = console.warn) {
     seed,
     append(entry: HistoryEntry) {
       seed()
-      const fd = openSync(file, "a+", 0o600)
-      try {
-        const { size } = fstatSync(fd)
-        const tail = Buffer.alloc(1)
-        // Preserve an incomplete line left by an interrupted write; the reader
-        // can skip it without losing the first successful append after it.
-        const separator = size > 0 && readSync(fd, tail, 0, 1, size - 1) === 1 && tail[0] !== 10 ? "\n" : ""
-        writeFileSync(fd, separator + encode(entry))
-      } finally {
-        closeSync(fd)
-      }
+      appendLine(directory, file, encode(entry))
     },
     read() {
       seed()

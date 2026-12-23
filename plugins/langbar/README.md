@@ -29,11 +29,12 @@ Use `/plugins` in OpenCode 2.6.7 to see the Server and TUI roles. Notes generate
 
 The same package adds a **Language** panel to the OpenCode desktop app. The first time, the app asks **Enable plugin "Language"?**; its only capability is `server-rpc` (calling langbar's own server methods). Nothing from the panel runs until you click **Enable**. The desktop app runs GUI plugins only from its own local server, not from one you connect to by URL.
 
-Open the side panel and pick **Language** (under **More…** in a narrow window). It is offered in primary sessions only and has three tabs:
+Open the side panel and pick **Language** (under **More…** in a narrow window). It is offered in primary sessions only and has four tabs:
 
 - **Latest**: **Generating…**, **Listening…**, errors, and the newest note in full.
+- **Improve**: grammar, vocabulary and expression points from one message. See **Improve**.
 - **Speak**: choose one recording with **Choose recording…**, drop one from Finder, or enter its path. The panel shows the file name and the model, and nothing is sent until you click **Send**. There is no microphone recording.
-- **History**: search, then click a row for the full note.
+- **History**: search, then click a row for the full note. **Improve** there opens that message in the Improve tab.
 
 `/speak` opens the **Speak** tab and `/language` opens **History**.
 
@@ -57,6 +58,12 @@ A note starts with **ORG**, your message as typed (attachment placeholders remov
 The note model names the message’s main language, so Chinese with English terms mixed in counts as Chinese. With two languages, a message written in one of them gets ORG and the other one only: with `["en", "de"]`, Chinese gives ORG, EN, DE and English gives ORG, DE.
 
 When a message in one of your languages has a real mistake, the ORG card also shows the corrected sentence and a short reason. A long original starts folded. CN, EN and DE each keep one colour. Notes saved before this have their English and German cards as they were, with ORG when the message was stored.
+
+## Improve
+
+The desktop panel’s **Improve** tab studies the English of one message: what you typed if it was English, otherwise the English version and what a Chinese speaker would likely get wrong saying it. It shows the newest typed message of the session, or an older one opened from History, with up to 2 grammar patterns, 4 words or collocations and 2 better expressions, explained in Simplified Chinese. A part with nothing worth saying is left out. The TUI has no analysis.
+
+Nothing is generated until the tab is on screen. The message goes to `model` once; the result, including “nothing worth adding”, is stored in `~/.local/state/opencode-langbar/analyses.jsonl` (`sessionID`, `time`, `analysis`, mode 0600) and reused. Failures are not stored; use **Retry**. The message is read from the server’s own session notes or history, so a note that has expired from the session cache and was left out of history can no longer be analysed.
 
 ## Speaking feedback
 

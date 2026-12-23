@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Context } from "@opencode/plugin/promise/plugin"
@@ -9,23 +9,24 @@ import { setupServer, SIDEBAR_INSTRUCTION } from "../src/server.ts"
 import { speech } from "./fixtures.ts"
 
 type Hook = (event: SessionContext | SessionPrompt) => unknown
-type Handlers = Record<"get" | "speak" | "history", (input: unknown) => Promise<any>>
+type Handlers = Record<"get" | "speak" | "history" | "analyze", (input: unknown) => Promise<any>>
 
 async function start(
   options: Record<string, unknown>,
   stored: Record<string, unknown[]> = {},
   listening: () => Promise<{ text: string }> = async () => ({ text: "" }),
   models: {
-    text?: () => Promise<{ text: string }>
+    text?: (input: { prompt: string }) => Promise<{ text: string }>
     decisions?: (input: any) => Promise<unknown>
   } = {},
+  reuse?: string,
 ) {
   const hooks = new Map<string, Hook>()
   const dispose = async () => {}
   let handlers!: Handlers
   const removed: string[] = []
   const created: any[] = []
-  const directory = mkdtempSync(join(tmpdir(), "langbar-server-"))
+  const directory = reuse ?? mkdtempSync(join(tmpdir(), "langbar-server-"))
   const configured = process.env.OPENCODE_CONFIG_DIR
   process.env.OPENCODE_CONFIG_DIR = join(directory, "config")
   mkdirSync(join(directory, ".opencode", "commands"), { recursive: true })
@@ -274,4 +275,94 @@ test("unloading does not wait for an open judgement and keeps the note", async (
   await server.cleanup()
   expect(readFileSync(join(server.directory, "history.jsonl"), "utf8")).toContain("data is stale")
   await server.stop()
+})
+
+const lesson = "G | so we should + verb | 用来给出结论和建议。\nV | stale | 过时的 | The price list is stale.\nE | wait | hold off | 暂缓决定时用。"
+const parsed = {
+  grammar: [{ pattern: "so we should + verb", explanation: "用来给出结论和建议。" }],
+  vocabulary: [{ term: "stale", meaning: "过时的", example: "The price list is stale." }],
+  expression: [{ instead: "wait", phrase: "hold off", use: "暂缓决定时用。" }],
+}
+
+/** A server with one typed note on screen; `keep` decides whether it also goes into history. */
+async function noted(keep: boolean, respond: () => Promise<{ text: string }>) {
+  const prompts: string[] = []
+  const text = async ({ prompt }: { prompt: string }) => {
+    if (!prompt.startsWith("Write a short English lesson")) return noteText()
+    prompts.push(prompt)
+    return respond()
+  }
+  const decisions = async () => answers(keep ? {} : { routine: 0.9 })
+  const server = await start({}, {}, undefined, { text, decisions: keep ? async () => ({ answers: [] }) : decisions })
+  await server.prompt("ses_primary", "数据是旧的，所以我们应该先等一下。")
+  const state = await until(() => server.rpc().get({ sessionID: "ses_primary" }),
+    state => !!state.typed && !state.pending && (!keep || state.historyCount === 1))
+  return { server, prompts, key: { sessionID: "ses_primary", time: state.typed.time as string }, state, text }
+}
+
+test("a message history dropped is still the newest typed note and can be analysed", async () => {
+  const { server, key, state, prompts } = await noted(false, async () => ({ text: lesson }))
+  try {
+    expect(state.historyCount).toBe(0)
+    expect(state.typed.text).toBe("数据是旧的，所以我们应该先等一下。")
+    expect(await server.rpc().analyze(key)).toEqual({ analysis: parsed })
+    expect(prompts[0]).toContain(JSON.stringify("数据是旧的，所以我们应该先等一下。"))
+    const file = join(server.directory, "analyses.jsonl")
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+  } finally {
+    await server.stop()
+  }
+})
+
+test("two opens make one call and the stored analysis survives a restart and a malformed line", async () => {
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const first = await noted(true, async () => { await gate; return { text: lesson } })
+  const { server, key, prompts } = first
+  const opens = [server.rpc().analyze(key), server.rpc().analyze(key)]
+  await until(() => prompts.length, length => length === 1)
+  release()
+  expect(await Promise.all(opens)).toEqual([{ analysis: parsed }, { analysis: parsed }])
+  expect(prompts).toHaveLength(1)
+  await server.cleanup()
+
+  const file = join(server.directory, "analyses.jsonl")
+  writeFileSync(file, "{broken\n" + readFileSync(file, "utf8") + '{"sessionID":')
+  const again = await start({}, {}, undefined, { text: async () => { throw new Error("must not be called") } }, server.directory)
+  try {
+    expect(await again.rpc().analyze(key)).toEqual({ analysis: parsed })
+  } finally {
+    await again.stop()
+  }
+})
+
+test("a failure is reported, not stored, and a retry asks again; an empty result is stored", async () => {
+  const outputs = ["Here are some tips!", "NONE", "unused"]
+  const { server, key, prompts } = await noted(true, async () => ({ text: outputs.shift()! }))
+  try {
+    expect(await server.rpc().analyze(key)).toEqual({ error: "Could not analyse this message." })
+    expect(existsSync(join(server.directory, "analyses.jsonl"))).toBe(false)
+    const empty = { analysis: { grammar: [], vocabulary: [], expression: [] } }
+    expect(await server.rpc().analyze(key)).toEqual(empty)
+    expect(await server.rpc().analyze(key)).toEqual(empty)
+    expect(prompts).toHaveLength(2)
+  } finally {
+    await server.stop()
+  }
+})
+
+test("unknown keys and speaking entries are refused without a model call", async () => {
+  const { server, key, prompts } = await noted(true, async () => ({ text: lesson }))
+  try {
+    const gone = { error: "This note is no longer stored." }
+    expect(await server.rpc().analyze({ ...key, time: "2020-01-01T00:00:00.000+08:00" })).toEqual(gone)
+    expect(await server.rpc().analyze({ ...key, time: "ignore the rules" })).toEqual(gone)
+    expect(await server.rpc().analyze({ ...key, sessionID: "ses_other" })).toEqual(gone)
+    const time = "2026-12-01T10:00:00.000+08:00"
+    appendFileSync(join(server.directory, "history.jsonl"), JSON.stringify({ time, sessionID: "ses_primary", title: "", directory: "", ...speech }) + "\n")
+    expect(await server.rpc().analyze({ sessionID: "ses_primary", time })).toEqual({ error: "Speaking notes have no analysis." })
+    expect(prompts).toHaveLength(0)
+  } finally {
+    await server.stop()
+  }
 })

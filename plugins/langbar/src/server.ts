@@ -1,5 +1,7 @@
 import { define, type Context } from "@opencode/plugin/promise/plugin"
 import type { SessionContext, SessionPrompt } from "@opencode/plugin/promise/session"
+import { englishText, type AnalysisResult } from "../gui/model.ts"
+import { analysisPrompt, analysisStore, analysisTexts, parseAnalysis } from "./analysis.ts"
 import { historyStore, localTimestamp, type HistoryEntry } from "./history.ts"
 import { HISTORY_MODEL, judge } from "./keep.ts"
 import { notePrompt, parseLanguages, parseNote } from "./note.ts"
@@ -11,6 +13,11 @@ import { listen, readRecording, SPEECH_MODEL, SPEECH_SYSTEM, SpeechError, type S
 import { noteStore } from "./store.ts"
 
 export const SIDEBAR_INSTRUCTION = "This client shows the user's language note in a side panel. Leave any inline language note out of your replies."
+
+export const ANALYSIS_TIMEOUT = 60_000
+
+// Shared by every location's plugin instance, so two opens of one entry make one model call.
+const analysing = new Map<string, Promise<AnalysisResult>>()
 
 function parseModel(value: unknown, option: string) {
   if (value === undefined) return
@@ -33,6 +40,7 @@ export function setupServer(directory?: string) {
     const store = noteStore(directory)
     const history = historyStore(directory)
     history.seed()
+    const analyses = analysisStore(directory)
     const lifetime = new AbortController()
     const seen = new Map<string, Set<string>>()
     const pending = new Map<string, number>()
@@ -50,17 +58,59 @@ export function setupServer(directory?: string) {
       return !agentID || (await ctx.agent.get({ agentID })).data.mode !== "subagent"
     }
 
+    // A message is the same one in the session cache and in history: same session, same time.
+    // History drops many notes, so the cache is searched too.
+    async function message(sessionID: string, at: number) {
+      return store.read(sessionID).find(note => note.created === at) ??
+        (await history.read()).entries.find(entry => entry.sessionID === sessionID && Date.parse(entry.time) === at)
+    }
+
+    async function newestTyped(sessionID: string) {
+      const cached = store.read(sessionID).filter(note => note.kind !== "speech").at(-1)
+      const kept = (await history.read()).entries.find(entry => entry.sessionID === sessionID && entry.kind !== "speech")
+      const newest = kept && kept.kind !== "speech" && (!cached || Date.parse(kept.time) > cached.created) ? kept : cached
+      if (!newest || newest.kind === "speech") return
+      return {
+        time: "time" in newest ? newest.time : localTimestamp(newest.created),
+        text: newest.source ?? englishText(newest),
+      }
+    }
+
+    // The text comes from this server's own notes; the client only names the message.
+    async function analyse(sessionID: string, at: number): Promise<AnalysisResult> {
+      try {
+        const note = await message(sessionID, at)
+        if (!note) return { error: "This note is no longer stored." }
+        if (note.kind === "speech") return { error: "Speaking notes have no analysis." }
+        const output = await ctx.experimental.generate.text(
+          { model, prompt: analysisPrompt(note) },
+          { signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(ANALYSIS_TIMEOUT)]) },
+        )
+        lifetime.signal.throwIfAborted()
+        const analysis = parseAnalysis(output.text, analysisTexts(note))
+        analyses.add(sessionID, at, analysis)
+        return { analysis }
+      } catch (error) {
+        if (!lifetime.signal.aborted) {
+          console.warn(`[opencode-langbar] Analysis failed: ${String((error as Error)?.message ?? error).slice(0, 200)}`)
+        }
+        return { error: "Could not analyse this message." }
+      }
+    }
+
     const rpc = await ctx.rpc.register(LanguageRpc, {
       get: async input => {
         const { sessionID } = input as { sessionID: string }
         const { count: historyCount } = await history.read()
         const error = failures.get(sessionID)
+        const typed = await newestTyped(sessionID)
         return {
           pending: pending.has(sessionID),
           listening: listening.has(sessionID),
           ...(error ? { error } : {}),
           speechModel: `${speechModel.providerID}/${speechModel.id}`,
           historyCount,
+          ...(typed ? { typed } : {}),
           notes: store.read(sessionID).slice(-1).map(note => {
             if (note.kind === "speech") {
               const { messageID: _messageID, created: _created, ...speech } = note
@@ -90,6 +140,16 @@ export function setupServer(directory?: string) {
         }
       },
       history: async () => ({ entries: (await history.read()).entries }),
+      analyze: async input => {
+        const { sessionID, time } = input as { sessionID: string; time: string }
+        const at = Date.parse(time)
+        const stored = analyses.get(sessionID, at)
+        if (stored) return { analysis: stored }
+        const key = JSON.stringify([directory, sessionID, at])
+        let job = analysing.get(key)
+        if (!job) analysing.set(key, job = analyse(sessionID, at).finally(() => analysing.delete(key)))
+        return job
+      },
     })
 
     function changed(sessionID: string) {

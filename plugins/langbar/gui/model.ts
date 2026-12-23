@@ -43,6 +43,39 @@ export type Entry = Note & {
   directory: string
 }
 
+export const ANALYSIS_LIMITS = { grammar: 2, vocabulary: 4, expression: 2 }
+
+/** What one message can teach about the user's English. Explanations are in Chinese. */
+export interface Analysis {
+  grammar: { pattern: string; explanation: string }[]
+  vocabulary: { term: string; meaning: string; example: string }[]
+  expression: { instead: string; phrase: string; use: string }[]
+}
+
+export interface AnalysisResult {
+  analysis?: Analysis
+  error?: string
+}
+
+export const ANALYSIS_EMPTY = "Nothing worth adding for this message."
+
+/** A typed message the Improve tab can study. The session cache and history agree on its session and time. */
+export interface Typed {
+  sessionID: string
+  time: string
+  title?: string
+  text: string
+}
+
+export const analysisKey = (message: { sessionID: string; time: string }) => `${message.sessionID}\n${Date.parse(message.time)}`
+
+/** The parts that have something to say: English first, the Chinese explanation under it. */
+export const analysisSections = (analysis: Analysis) => [
+  { title: "Grammar", points: analysis.grammar.map(point => ({ head: point.pattern, note: point.explanation, extra: "" })) },
+  { title: "Vocabulary", points: analysis.vocabulary.map(point => ({ head: point.term, note: point.meaning, extra: point.example })) },
+  { title: "Expression", points: analysis.expression.map(point => ({ head: point.phrase, note: point.use, extra: `instead of “${point.instead}”` })) },
+].filter(section => section.points.length)
+
 export interface State {
   pending: boolean
   listening?: boolean
@@ -50,6 +83,8 @@ export interface State {
   speechModel?: string
   notes: Note[]
   historyCount: number
+  /** The session's newest typed message that has a note. */
+  typed?: { time: string; text: string }
 }
 
 export const baseLanguage = (tag: string) => tag.split("-")[0]!.toLowerCase()
@@ -103,6 +138,9 @@ export const stamp = (entry: Entry) => entry.time.slice(0, 16).replace("T", " ")
 /** A history row: the message as typed, on one line. */
 export const headline = (entry: Entry) =>
   entry.kind === "speech" ? entry.overall : entry.source?.replace(/\s+/g, " ").trim() || englishText(entry)
+
+export const typedOf = (entry: TranslationNote & { sessionID: string; time: string; title?: string }): Typed =>
+  ({ sessionID: entry.sessionID, time: entry.time, title: entry.title, text: entry.source ?? englishText(entry) })
 
 /** A picked or dropped path, quoted so the server reads it back exactly, backslashes included. */
 export const quotePath = (path: string) => `'${path.replaceAll("'", "'\\''")}'`

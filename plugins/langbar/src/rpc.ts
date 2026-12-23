@@ -9,6 +9,7 @@ export interface SidebarState {
   speechModel?: string
   notes: SidebarNote[]
   historyCount: number
+  typed?: { time: string; text: string }
 }
 
 const noteProperties = {
@@ -39,6 +40,13 @@ const points = <Keys extends readonly string[]>(keys: Keys, maxItems: number) =>
     required: keys,
     additionalProperties: false,
   },
+}) as const
+
+const record = <Keys extends readonly string[]>(keys: Keys) => ({
+  type: "object",
+  properties: Object.fromEntries(keys.map(key => [key, text])),
+  required: keys,
+  additionalProperties: false,
 }) as const
 
 const speechProperties = {
@@ -76,6 +84,7 @@ export const LanguageRpc = Rpc.define({
           error: text,
           speechModel: text,
           historyCount: { type: "integer" },
+          typed: record(["time", "text"]),
           notes: {
             type: "array",
             items: {
@@ -132,6 +141,32 @@ export const LanguageRpc = Rpc.define({
           },
         },
         required: ["entries"],
+        additionalProperties: false,
+      },
+    },
+    analyze: {
+      errors: {},
+      input: {
+        type: "object",
+        properties: { sessionID: text, time: text },
+        required: ["sessionID", "time"],
+        additionalProperties: false,
+      },
+      output: {
+        type: "object",
+        properties: {
+          analysis: {
+            type: "object",
+            properties: {
+              grammar: { type: "array", items: record(["pattern", "explanation"]) },
+              vocabulary: { type: "array", items: record(["term", "meaning", "example"]) },
+              expression: { type: "array", items: record(["instead", "phrase", "use"]) },
+            },
+            required: ["grammar", "vocabulary", "expression"],
+            additionalProperties: false,
+          },
+          error: text,
+        },
         additionalProperties: false,
       },
     },
