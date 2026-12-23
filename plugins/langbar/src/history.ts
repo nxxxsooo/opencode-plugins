@@ -29,7 +29,7 @@ export function localTimestamp(ms: number): string {
   )
 }
 
-function isEntry(value: unknown): value is HistoryEntry {
+export function isEntry(value: unknown): value is HistoryEntry {
   if (!value || typeof value !== "object") return false
   const entry = value as Record<string, unknown>
   const speech = entry.kind === "speech"

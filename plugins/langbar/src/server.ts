@@ -1,6 +1,7 @@
 import { define, type Context } from "@opencode/plugin/promise/plugin"
 import type { SessionContext, SessionPrompt } from "@opencode/plugin/promise/session"
-import { historyStore, localTimestamp } from "./history.ts"
+import { historyStore, localTimestamp, type HistoryEntry } from "./history.ts"
+import { HISTORY_MODEL, judge } from "./keep.ts"
 import { notePrompt, parseLanguages, parseNote } from "./note.ts"
 import {
   commandDirectories, commandTemplates, detectLanguage, ownText, parseReplyLanguage, replyInstruction, type ReplyLanguage,
@@ -25,6 +26,7 @@ export function setupServer(directory?: string) {
     const model = parseModel(ctx.options.model, "model") as
       NonNullable<Parameters<Context["generate"]["text"]>[0]["model"]> | undefined
     const speechModel = parseModel(ctx.options.speechModel, "speechModel") ?? parseModel(SPEECH_MODEL, "speechModel")!
+    const historyModel = parseModel(ctx.options.historyModel, "historyModel") ?? parseModel(HISTORY_MODEL, "historyModel")!
     const languages = parseLanguages(ctx.options.languages)
     const followReply = parseReplyLanguage(ctx.options.replyLanguage)
     const commands = commandDirectories(ctx.location.directory)
@@ -94,6 +96,23 @@ export function setupServer(directory?: string) {
       void rpc.events.emit("updated", { sessionID }).catch(() => {})
     }
 
+    // Runs after the note is shown: only what is worth rereading goes into history.
+    function record(entry: HistoryEntry) {
+      const job = judge(
+        (input, options) => ctx.experimental.generate.decisions(
+          input as Parameters<Context["experimental"]["generate"]["decisions"]>[0], options,
+        ),
+        historyModel, entry, lifetime.signal,
+      ).then(({ keep, failed }) => {
+        if (failed && !lifetime.signal.aborted) console.warn(`[opencode-langbar] History check failed, note kept: ${failed}`)
+        if (!keep) return
+        history.append(entry)
+        if (!lifetime.signal.aborted) changed(entry.sessionID)
+      }).catch(() => console.warn("[opencode-langbar] Could not save a note to history."))
+        .finally(() => jobs.delete(job))
+      jobs.add(job)
+    }
+
     async function speak(
       sessionID: string,
       info: Awaited<ReturnType<Context["session"]["get"]>>,
@@ -134,11 +153,11 @@ export function setupServer(directory?: string) {
         if (lifetime.signal.aborted || !seen.get(sessionID)?.has(messageID)) return
         const note = parseNote(output.text, languages)
         if (note) {
-          history.append({
+          store.append(sessionID, { ...note, messageID, created })
+          record({
             time: localTimestamp(created), sessionID, title: info.title ?? "",
             directory: info.location.directory ?? ctx.location.directory, source, ...note,
           })
-          store.append(sessionID, { ...note, messageID, created })
         }
       } catch {
         if (!lifetime.signal.aborted) console.warn(`[opencode-langbar] Language note failed for ${messageID}.`)

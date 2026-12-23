@@ -19,6 +19,7 @@ To customize it, use an object entry in the `plugins` array in `~/.config/openco
 
 - `languages`: two distinct language tags in display order. Defaults to `["en", "de"]`.
 - `model`: an optional `provider/model` override. OpenCode chooses its default model when omitted.
+- `historyModel`: the `provider/model` decision model that picks which notes go into history. Defaults to `opencode-go/jev-1.14`.
 - `speechModel`: the `provider/model` that listens to recordings. Defaults to `openai/gpt-6.3-astra`; it must accept audio.
 - `replyLanguage`: set to `"follow"` to make replies follow the language you type, Chinese or English. Off when omitted.
 
@@ -65,6 +66,17 @@ With `"replyLanguage": "follow"`, each request in a primary session tells the mo
 Languages other than Chinese and English are not told apart; leave the option off if you write in them.
 
 ## Browse history
+
+History keeps what is worth rereading. Every message still gets its note in the sidebar; after the note is shown, `historyModel` checks the message and its translation, and the note is saved when the message explains a view or a problem with its reasons, would be hard to put into English, has an expression worth learning, or is written in English with a real mistake. Short commands, simple questions, status remarks and lists are left out. Speaking notes are always saved, and so is any note the check could not judge. The message text goes to `historyModel` through your OpenCode provider.
+
+To apply the same check to an existing history, run this from the package while OpenCode is running:
+
+```sh
+bun src/filter-history.ts /absolute/path/to/new-directory          # dry run: writes kept.jsonl and dropped.jsonl
+bun src/filter-history.ts /absolute/path/to/other-directory --apply # backs up history.jsonl there, then replaces it
+```
+
+Notes added while it runs are kept. `--model provider/model`, `--concurrency 8` and `--history /path/to/history.jsonl` are optional.
 
 Click **History (N)**, run `/language`, or press `Ctrl+X` then `H` (the binding follows your OpenCode leader key). Search the latest 500 notes by original text, translation or speaking feedback. Speaking entries are marked **♪ Speaking**. Press Enter on a row for the full note and Esc to go back to the list.
 

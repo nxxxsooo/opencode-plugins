@@ -5,6 +5,7 @@
     "": {
       "name": "opencode-langbar",
       "dependencies": {
+        "@opencode/client": "2.6.7",
         "@opencode/plugin": "2.6.7",
         "@opentui/core": "0.9.18",
         "@opentui/solid": "0.9.18",

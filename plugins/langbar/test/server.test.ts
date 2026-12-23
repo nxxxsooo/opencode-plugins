@@ -15,6 +15,10 @@ async function start(
   options: Record<string, unknown>,
   stored: Record<string, unknown[]> = {},
   listening: () => Promise<{ text: string }> = async () => ({ text: "" }),
+  models: {
+    text?: () => Promise<{ text: string }>
+    decisions?: (input: any) => Promise<unknown>
+  } = {},
 ) {
   const hooks = new Map<string, Hook>()
   const dispose = async () => {}
@@ -50,7 +54,12 @@ async function start(
         return { dispose, events: { emit: async () => {} } }
       },
     },
-    experimental: { generate: { text: async () => ({ text: "SKIP" }) } },
+    experimental: {
+      generate: {
+        text: models.text ?? (async () => ({ text: "SKIP" })),
+        decisions: models.decisions ?? (async () => ({ answers: [] })),
+      },
+    },
   } as unknown as Context)
   let count = 0
   return {
@@ -201,5 +210,68 @@ test("unloading waits for the temporary session to be removed", async () => {
   fail(new Error("aborted"))
   await stopping
   expect(server.removed).toEqual(["ses_temp"])
+  await server.stop()
+})
+
+const noteText = async () => ({ text: "1: We should wait, because the data is stale.\n2: „Wir sollten warten.“" })
+const answers = (values: Record<string, number>) => ({
+  answers: ["opinion", "narrative", "hard", "idiom", "mistake", "routine", "list"]
+    .map(name => ({ name, type: "predicate", probability: values[name] ?? 0 })),
+})
+
+async function until<T>(read: () => Promise<T> | T, done: (value: T) => boolean): Promise<T> {
+  for (let i = 0; i < 200; i++) {
+    const value = await read()
+    if (done(value)) return value
+    await Bun.sleep(5)
+  }
+  throw new Error("Condition not met")
+}
+
+async function judged(decide: () => Promise<unknown>, options: Record<string, unknown> = {}) {
+  let asked: any
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const server = await start(options, {}, undefined, {
+    text: noteText,
+    decisions: async input => { asked = input; await gate; return decide() },
+  })
+  await server.prompt("ses_primary", "数据是旧的，所以我们应该先等一下。")
+  // The note is on screen while the judgement is still open.
+  const state = await until(() => server.rpc().get({ sessionID: "ses_primary" }), state => state.notes.length === 1 && !state.pending)
+  expect(state.historyCount).toBe(0)
+  release()
+  await Bun.sleep(20)
+  await server.cleanup()
+  const history = readFileSync(join(server.directory, "history.jsonl"), "utf8")
+  await server.stop()
+  return { asked, history }
+}
+
+test("a note worth rereading is saved after it is shown", async () => {
+  const { asked, history } = await judged(async () => answers({ opinion: 0.9, narrative: 0.7, hard: 0.6 }))
+  expect(history).toContain("data is stale")
+  expect(history).not.toContain("probabilities")
+  expect(asked.model).toEqual({ providerID: "opencode-go", id: "jev-1.14" })
+})
+
+test("an ordinary note is shown but left out of history", async () => {
+  const { asked, history } = await judged(async () => answers({ routine: 0.9 }), { historyModel: "other/judge" })
+  expect(history).toBe("")
+  expect(asked.model).toEqual({ providerID: "other", id: "judge" })
+  await expect(start({ historyModel: "nope" })).rejects.toThrow("historyModel must be provider/model")
+})
+
+test("a note is saved when the judgement fails or answers are missing", async () => {
+  expect((await judged(async () => { throw new Error("down") })).history).toContain("data is stale")
+  expect((await judged(async () => ({ answers: [] }))).history).toContain("data is stale")
+})
+
+test("unloading does not wait for an open judgement and keeps the note", async () => {
+  const server = await start({}, {}, undefined, { text: noteText, decisions: () => new Promise(() => {}) })
+  await server.prompt("ses_primary", "数据是旧的，所以我们应该先等一下。")
+  await until(() => server.rpc().get({ sessionID: "ses_primary" }), state => state.notes.length === 1)
+  await server.cleanup()
+  expect(readFileSync(join(server.directory, "history.jsonl"), "utf8")).toContain("data is stale")
   await server.stop()
 })
