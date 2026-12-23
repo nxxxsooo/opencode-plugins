@@ -140,6 +140,9 @@ OpenCode `2.0.9` 按 TUI 和 Server 分组，即使两个入口使用相同 ID �
 
 ## 兼容性
 
+当前源码面向 **OpenCode 2.1.0+**，使用稳定版 `@opencode/plugin` API 和
+OpenTUI 0.6.6。下表中的旧版本记录是历史验收结果；当前源码以 2.1.0 为最低宿主版本。
+
 | OpenCode 版本线 | 状态 | 证据 |
 |---|---|---|
 | OpenCode V2（`2.0.9`） | 已确认主题兼容与单入口本地加载 | 新 TUI 显示 Metrics 和模型字段，模型 RPC 可用；当前和 beta 主题字段均有测试覆盖 |
@@ -183,12 +186,12 @@ OpenCode Desktop 不是本 CLI 插件支持的渲染面。
 Tree 模式刻意保守：
 
 - 只纳入有真实 OpenCode 父子关系的会话；不会把无关联会话猜进总数。
-- 聚合前台 turn 以及参与本轮工作的后代 turn；更早 turn 的陈旧子会话不会永久留在分子中。
+- 聚合前台 turn，以及仍在运行或在它开始之后才结束的后代 turn；在它开始之前就已结束的子会话不会进入统计。
 - 实时 Speed 等于当前仍在产生可观测 delta 的后代速率之和；attach 后会递归发现已有后代。
 - input、output、cache-read token 直接求和。cache read 不去重，也不从 input 里扣掉。
 - 缓存精度会明示：完整缓存正常显示，部分缓存带 `+` 后缀，未知缓存显示 `—`。
 
-`Session` 是所选 scope 的累计 busy 墙钟时间：工作运行时计时，空闲后冻结；下一次工作开始后继续累计，但不计入中间的空闲时间。并行子会话的重叠区间只计一次。`Elapsed` 属于前台 turn；`TTFT` 始终使用前台 provider step 自己成对的起点与首 delta，不会跨后代拼接时间戳。
+`Session` 是所选 scope 的累计 busy 墙钟时间：工作运行时计时，空闲后冻结；下一次工作开始后继续累计，但不计入中间的空闲时间。并行子会话的重叠区间只计一次。`Elapsed` 在 current scope 下属于前台 turn；tree scope 下它与树均速共用同一个墙钟窗口，按并行会话的实际跨度计算而不是累加各自耗时，并且要等前台 turn 和所有参与的后代都结束才定格。`TTFT` 始终使用前台 provider step 自己成对的起点与首 delta，不会跨后代拼接时间戳。
 
 ## 折叠 vs 展开
 
@@ -284,7 +287,7 @@ bun run init:prefs
 bun run check
 ```
 
-CI 会针对当前 OpenCode O2 `beta` 插件契约执行检查。
+CI 针对 OpenCode `2.1.0` 稳定版插件契约执行检查。
 
 `./tui` 导出指向 `src/tui.tsx`，因为 OpenCode 会通过 Bun preload 加载 TUI plugin TSX，这符合既有 TUI plugin 模式。
 

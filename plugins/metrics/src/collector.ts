@@ -269,6 +269,7 @@ export function createCollector(
       if (!foregroundTurn && !foregroundRequest) return null
 
       const foregroundTurnStart = foregroundTurn?.turnStartTime ?? foregroundRequest!.requestStartTime
+      const parentComplete = foregroundTurn?.isComplete ?? foregroundRequest?.isComplete ?? false
       let inputTokens = 0
       let outputTokens = 0
       let cacheReadTokens = 0
@@ -278,31 +279,53 @@ export function createCollector(
       let liveRateCount = 0
       let isStreaming = false
       const contributingSessionIDs: string[] = []
+      const admittedSessionIDs: string[] = []
+      let admittedStartTime = foregroundTurnStart
+      let scopeComplete = parentComplete
+      let scopeCompleteTime = foregroundTurn?.completeTime ?? foregroundRequest?.completeTime ?? null
 
       for (const id of ids) {
         const turn = state.turns.get(id)
         const request = state.requests.get(id)
         if (!turn && !request) continue
+        // A descendant belongs to the foreground turn when it starts with it, is still
+        // running, or finished after it began. A child that completed before the
+        // foreground turn began is history and must not touch any tree value.
         const belongsToForegroundTurn = id === rootID
-          || Boolean(turn && (turn.turnStartTime >= foregroundTurnStart || !turn.isComplete))
-        if (belongsToForegroundTurn) {
-          const sessionInput = turn ? turnInputTokens(turn, request) : request ? getDisplayInputTokens(request) : 0
-          const sessionOutput = turn
-            ? turn.finalizedOutputTokens + liveRequestOutput(turn, request)
-            : request ? getDisplayOutputTokens(request) : 0
-          const hasContribution = sessionInput > 0 || sessionOutput > 0 || Boolean(request?.isStreaming)
-          if (hasContribution) {
-            inputTokens += sessionInput
-            outputTokens += sessionOutput
-            contributingCount += 1
-            contributingSessionIDs.push(id)
-            if (turn?.hasStickyCacheReadTokens) {
-              cacheReadTokens += turn.stickyCacheReadTokens
-              cacheExactCount += 1
-            } else if (!turn && request?.hasExactCacheReadTokens) {
-              cacheReadTokens += Math.max(0, request.exactCacheReadTokens)
-              cacheExactCount += 1
-            }
+          || Boolean(turn && (
+            turn.turnStartTime >= foregroundTurnStart
+            || !turn.isComplete
+            || (turn.completeTime ?? Number.POSITIVE_INFINITY) >= foregroundTurnStart
+          ))
+        if (!belongsToForegroundTurn) continue
+        admittedSessionIDs.push(id)
+
+        if (id !== rootID) {
+          if (!turn?.isComplete || request?.isStreaming) {
+            scopeComplete = false
+          } else {
+            scopeCompleteTime = Math.max(scopeCompleteTime ?? Number.NEGATIVE_INFINITY, turn.completeTime ?? now)
+          }
+        }
+
+        const sessionInput = turn ? turnInputTokens(turn, request) : request ? getDisplayInputTokens(request) : 0
+        const sessionOutput = turn
+          ? turn.finalizedOutputTokens + liveRequestOutput(turn, request)
+          : request ? getDisplayOutputTokens(request) : 0
+        const hasContribution = sessionInput > 0 || sessionOutput > 0 || Boolean(request?.isStreaming)
+        if (hasContribution) {
+          inputTokens += sessionInput
+          outputTokens += sessionOutput
+          contributingCount += 1
+          contributingSessionIDs.push(id)
+          const sessionStart = turn?.turnStartTime ?? request?.requestStartTime
+          if (sessionStart !== undefined) admittedStartTime = Math.min(admittedStartTime, sessionStart)
+          if (turn?.hasStickyCacheReadTokens) {
+            cacheReadTokens += turn.stickyCacheReadTokens
+            cacheExactCount += 1
+          } else if (!turn && request?.hasExactCacheReadTokens) {
+            cacheReadTokens += Math.max(0, request.exactCacheReadTokens)
+            cacheExactCount += 1
           }
         }
 
@@ -317,11 +340,11 @@ export function createCollector(
       const cacheReadCompleteness: CacheReadCompleteness = cacheExactCount === 0
         ? "unknown"
         : cacheExactCount === contributingCount ? "exact" : "partial"
-      const requestStartTime = foregroundTurn?.turnStartTime ?? foregroundRequest!.requestStartTime
+      const requestStartTime = admittedStartTime
       const firstTokenTime = foregroundRequest?.firstTokenTime ?? null
-      const isComplete = foregroundTurn?.isComplete ?? foregroundRequest?.isComplete ?? false
-      const completeTime = foregroundTurn?.completeTime ?? foregroundRequest?.completeTime ?? null
-      const averageEndTime = isComplete ? completeTime ?? now : now
+      const isComplete = scopeComplete
+      const completeTime = scopeComplete ? scopeCompleteTime ?? now : null
+      const averageEndTime = completeTime ?? now
       const averageElapsedMs = averageEndTime - requestStartTime
       const averageTps = outputTokens > 0 && averageElapsedMs > 0
         ? Math.round((outputTokens / (averageElapsedMs / 1000)) * 10) / 10
@@ -336,11 +359,14 @@ export function createCollector(
         cacheReadCompleteness,
         requestStartTime,
         firstTokenTime,
-        completeTime: isComplete ? completeTime ?? now : null,
+        completeTime,
         ttft: foregroundRequest ? getTtft(foregroundRequest) : null,
         liveTps: liveRateCount > 0 ? Math.round(liveTps * 10) / 10 : null,
         averageTps,
-        previousAverageTps: state.completedSpeeds.get(rootID)?.tps ?? null,
+        // Retained parent-only speed would misdescribe a tree whose total spans children.
+        previousAverageTps: admittedSessionIDs.some((id) => id !== rootID)
+          ? null
+          : state.completedSpeeds.get(rootID)?.tps ?? null,
         inputIsEstimated: contributingSessionIDs.some((id) => {
           const request = state.requests.get(id)
           return Boolean(request && !request.hasExactTokens && getDisplayInputTokens(request) > 0)

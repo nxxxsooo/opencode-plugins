@@ -10,7 +10,7 @@ import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 
-const OPENTUI_PINNED_VERSION = "0.5.10"
+const OPENTUI_PINNED_VERSION = "0.6.6"
 
 describe("published dependency pins", () => {
     const pkg = JSON.parse(readFileSync(resolve(import.meta.dir, "../package.json"), "utf8"))
@@ -26,10 +26,22 @@ describe("published dependency pins", () => {
     test("bun.lock resolves @opentui/core to the pinned version", () => {
         const lock = readFileSync(resolve(import.meta.dir, "../bun.lock"), "utf8")
         expect(lock).toContain(`@opentui/core@${OPENTUI_PINNED_VERSION}`)
-        expect(lock).not.toMatch(/@opentui\/core@(?!0\.5\.10)/)
+        const versions = [...lock.matchAll(/@opentui\/core@([^"\s]+)/g)].map((match) => match[1])
+        expect([...new Set(versions)]).toEqual([OPENTUI_PINNED_VERSION])
     })
 
-    test("published tarball ships the lockfile", () => {
-        expect(pkg.files).toContain("bun.lock")
+    test("repository lockfile tracks the stable SDK", () => {
+        const lock = readFileSync(resolve(import.meta.dir, "../bun.lock"), "utf8")
+        expect(lock.includes("@opencode/plugin@2.1.0")).toBe(true)
+        expect(lock.includes("@opencode-ai/plugin")).toBe(false)
+    })
+
+    test("uses the stable OpenCode SDK and excludes obsolete OpenTUI peers", () => {
+        expect(pkg.devDependencies["@opencode/plugin"]).toBe("2.1.0")
+        expect(pkg.peerDependencies["@opencode/plugin"]).toBe("^2.1.0")
+        expect(pkg.peerDependencies["@opentui/core"]).toBe(">=0.6.6 <0.7")
+        expect(pkg.peerDependencies["@opentui/solid"]).toBe(">=0.6.6 <0.7")
+        expect(pkg.peerDependencies["@opencode-ai/plugin"]).toBeUndefined()
+        expect(pkg.devDependencies["@opencode-ai/plugin"]).toBeUndefined()
     })
 })

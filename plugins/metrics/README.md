@@ -157,6 +157,10 @@ A global footer-style status line keeps **one** request view. Under `opencode se
 
 ## Compatibility
 
+The current source targets **OpenCode 2.1.0+**, using the stable
+`@opencode/plugin` API and OpenTUI 0.6.6. Earlier releases below are historical
+verification results, not the minimum supported host for this source.
+
 | OpenCode line | Status | Evidence |
 |---|---|---|
 | OpenCode V2 (`2.0.12`) | Multi-location native WS capture confirmed | Two projects in one real OpenCode server against a controlled Responses WS provider: 0.8.0 missed the second project's response; 0.8.1 captured both via session-scoped native hooks. Regression tests cover connection reuse and HTTP→WS switching. |
@@ -203,12 +207,12 @@ Set `scope` to `tree` when you want the current session plus known child/sub-age
 Tree mode is intentionally conservative:
 
 - It only includes sessions with a real OpenCode parent-child link; unlinked sessions are never guessed into the total.
-- It aggregates the foreground turn and descendant turns participating in it; stale descendants from earlier turns do not remain in the numerator forever.
+- It aggregates the foreground turn plus every descendant turn that is still running or finished after it began; descendants that finished before it began stay out of the total.
 - Live Speed is the sum of descendants currently producing observable deltas. Existing descendants are discovered recursively after attach.
 - Input, output, and cache-read tokens are summed directly. Cache reads are **not** deduplicated or subtracted from input.
 - Cache precision is explicit: exact cache shows normally, partial cache shows a `+` suffix, and unknown cache shows `—`.
 
-`Session` is cumulative busy wall time for the selected scope. It advances while work is busy, freezes when idle, and resumes without counting the idle gap. Parallel child intervals count once rather than inflating the clock. `Elapsed` is the foreground turn; `TTFT` remains paired to the foreground provider step rather than mixing timestamps from different descendants.
+`Session` is cumulative busy wall time for the selected scope. It advances while work is busy, freezes when idle, and resumes without counting the idle gap. Parallel child intervals count once rather than inflating the clock. `Elapsed` is the foreground turn in current scope; in tree scope it covers the same wall-clock window as the tree average, which spans parallel sessions instead of summing their durations and settles only after the foreground turn and every participating descendant finish. `TTFT` remains paired to the foreground provider step rather than mixing timestamps from different descendants.
 
 ## Collapsed vs expanded
 
@@ -305,7 +309,7 @@ Checks:
 bun run check
 ```
 
-CI checks against the current OpenCode O2 `beta` plugin contract.
+CI checks against the OpenCode `2.1.0` stable plugin contract.
 
 The `./tui` export points at `src/tui.tsx` because OpenCode loads TUI plugin TSX through its Bun preload, matching the established TUI plugin pattern.
 

@@ -15,7 +15,6 @@
     "./server": "./dist/server.js"
   },
   "files": [
-    "bun.lock",
     "dist/server.js",
     "dist/server.d.ts",
     "dist/chunk-*.js",
@@ -65,10 +64,10 @@
     "prepublishOnly": "bun test && bun run typecheck && bun run build"
   },
   "devDependencies": {
-    "@opencode-ai/plugin": "beta",
-    "@opencode-ai/theme": "^0.0.0-beta-19086",
-    "@opentui/core": "0.5.10",
-    "@opentui/solid": "0.5.10",
+    "@opencode/plugin": "2.1.0",
+    "@opencode/theme": "2.1.0",
+    "@opentui/core": "0.6.6",
+    "@opentui/solid": "0.6.6",
     "@types/bun": "latest",
     "solid-js": "^1.9.12",
     "tsup": "latest",
@@ -81,9 +80,9 @@
     "comment-json": "^5.0.0"
   },
   "peerDependencies": {
-    "@opencode-ai/plugin": "beta",
-    "@opentui/core": "0.5.10",
-    "@opentui/solid": "0.5.10",
+    "@opencode/plugin": "^2.1.0",
+    "@opentui/core": ">=0.6.6 <0.7",
+    "@opentui/solid": ">=0.6.6 <0.7",
     "solid-js": ">=1.9.0 <2"
   }
 }
