@@ -1,29 +1,5 @@
 # O2 sidebar troubleshooting
 
-## Maintainer recovery snapshot — 2026-11-12
-
-- The tree-speed fix is local and uncommitted on `main`, based on `55c53e3`.
-  `package.json` remains `0.9.3`; this session has not tagged, pushed, or published
-  a release. The user's explicit release request has not been executed.
-- Implementation: `src/collector.ts`; deterministic regression coverage:
-  `tests/collector-tree-speed.test.ts`. The tree average and Elapsed now share
-  the contributing sessions' wall-clock window, retain overlapping child turns
-  through completion, and wait for participating descendants before settling.
-  Current-scope accounting and foreground-request TTFT are unchanged; the
-  English and Chinese README scope sections describe the updated behavior.
-- Verified in this session: `bun run check` passed 206 tests, typecheck, build,
-  and the 42-file package dry-run; `git diff --check` passed. The worker reported
-  that four of the six new regression tests failed against the pre-fix collector.
-  Real running-TUI acceptance of this arithmetic fix has not been performed.
-- Preserve the separate pre-existing SDK/OpenTUI compatibility edits in the
-  working tree: workflow, lockfile, manifest, plugin imports, build configuration,
-  compatibility test, and documentation. They were not authored by this fix.
-- The subagent list is owned by OpenCode, not this plugin. At diagnosis, the
-  referenced session had 24 direct children and only one listed as running;
-  retained history was not deleted or archived. Missing metric values did not
-  reproduce in headless rendering at widths 32 and 40, so they are not claimed
-  fixed by the arithmetic change.
-
 ## Start at the actual client boundary
 
 Run `opencode2 --version` and `opencode2 debug paths` through the same launcher used for the TUI. Inspect that launcher's configuration overrides. Do not assume the default config directory or confuse the V1 `opencode` executable with O2.
@@ -186,49 +162,12 @@ Unicode support…"); 0.6.1 changed the description to "Use the Unicode width
 method (mode 2027)…". 0.9.x used `"@opentui/core": "latest"` and shipped no
 lockfile, so a fresh published install could resolve 0.6.1 from npm.
 
-Fix in 0.9.2: pin `@opentui/core` / `@opentui/solid` to the host-matching
-`0.5.10` in devDependencies and ship `bun.lock`. `tests/opentui-pin.test.ts`
-guards the lockfile resolution. This is pinned to the host's embedded version,
-not "compatible-to-host forever": when OpenCode ships a newer embedded
-@opentui, the same class of conflict returns and the pins must follow.
-
-### Recurrence after updating to OpenCode 2.1.0
-
-The 0.9.3 package pins OpenTUI peers to 0.5.10. OpenCode 2.1.0 embeds a newer
-OpenTUI, so the same registration conflict returns in the opposite direction:
-the host has the mode-2027 description and the plugin supplies the old one.
-The server can still load while the sidebar fails.
-
-The current source uses `@opencode/plugin@2.1.0` and `@opencode/theme@2.1.0`,
-pins development OpenTUI to 0.6.6, and requires 0.6.6-compatible peers.
-The build keeps host runtime imports external. Compatibility CI now targets
-the stable API rather than the retired `@opencode-ai/plugin` beta package.
-These constraints target OpenCode 2.1.0+; recheck the actual host when upgrading.
-The repository lockfile makes development installs reproducible; npm excludes
-`bun.lock` from tarballs even when listed in `files`, so peer constraints are
-the published dependency boundary.
-
-Verified on 2026-10-20: 200 tests, typecheck, build and package dry-run pass.
-A private-server TUI launched in an isolated PTY on OpenCode 2.1.0 completed
-`opencode-metrics` setup and cleanup without the registration error.
-A fresh TUI against the existing shared service also completed setup after the
-local configuration was switched to the fixed `src/` entry. Existing TUI
-processes retain their embedded OpenTUI and registry state; close and reopen
-those clients to use the updated binary and plugin. No service restart is
-required for this sidebar loading fix.
-
-#### Maintainer recovery snapshot — 2026-10-20
-
-- The compatibility repair is saved in the working tree on `main`, based on
-  `55c53e3` (0.9.3); it has not been committed, tagged, pushed or published.
-  `package.json` still says `0.9.3`; no new release version has been selected.
-- The local global configuration's legacy `plugin` and native `plugins` entries
-  both point at this checkout's `src/` directory. The shared service lists the
-  local server entry, and a fresh client completed sidebar setup. Existing
-  clients can retain the old runtime until reopened.
-- The user explicitly authorized publication after the repair. That release
-  request remains pending at this save; the existing release workflow publishes
-  npm from a matching `v<package.json version>` tag using OIDC.
+Release 0.9.3 pins both OpenTUI peers to 0.5.10 for the older host. Release
+0.9.4 builds with 0.9.9 for OpenCode 2.4.2 and allows only 0.9.4 (bundled
+by 2.4.0 and 2.4.1) or 0.9.9 in the package's OpenTUI peers.
+`tests/opentui-pin.test.ts` guards the development lockfile and the published
+peer constraints. When OpenCode changes its bundled OpenTUI, recheck these
+versions before widening the range.
 
 ## Never configure `dist/` as a plugin target
 

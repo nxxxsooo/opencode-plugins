@@ -1,5 +1,5 @@
-// Keep the schema-free identity helper. Importing the entire SDK barrel caused
-// host/SDK Effect-Schema mismatches on earlier OpenCode builds (0.9.1 fix).
+// Keep the schema-free leaf so the host supplies the runtime without eagerly
+// loading the full SDK schema barrel.
 import { define } from "@opencode/plugin/promise/plugin"
 import { createModelJsonScanner } from "./model-json-scanner"
 import { createModelParser, modelIdentifier, readRequestModel, type ModelIdentity, type ModelTransport } from "./model-identity"
