@@ -1,6 +1,6 @@
 {
   "name": "opencode-metrics",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "description": "OpenCode O2 CLI sidebar plugin for real-time LLM token metrics",
   "repository": {
     "type": "git",
@@ -74,7 +74,6 @@
     "@opentui/core": "0.9.9",
     "@opentui/solid": "0.9.9",
     "@types/bun": "latest",
-    "solid-js": "1.9.17",
     "tsup": "latest",
     "typescript": "^5.0.0"
   },
@@ -82,12 +81,23 @@
     "@opentelemetry/api": "1.9.0",
     "@opentelemetry/semantic-conventions": "1.43.0",
     "@traceloop/node-server-sdk": "0.27.0",
-    "comment-json": "^5.0.0"
+    "comment-json": "^5.0.0",
+    "solid-js": "^1.9.16"
   },
   "peerDependencies": {
-    "@opencode/plugin": "~2.4.0",
-    "@opentui/core": "0.9.4 || 0.9.9",
-    "@opentui/solid": "0.9.4 || 0.9.9",
-    "solid-js": "^1.9.16"
+    "@opencode/plugin": "^2.4.0",
+    "@opentui/core": ">=0.9.4",
+    "@opentui/solid": ">=0.9.4"
+  },
+  "peerDependenciesMeta": {
+    "@opencode/plugin": {
+      "optional": true
+    },
+    "@opentui/core": {
+      "optional": true
+    },
+    "@opentui/solid": {
+      "optional": true
+    }
   }
 }

@@ -44,7 +44,7 @@
 首次安装或显式升级：
 
 ```sh
-opencode plugin add opencode-metrics@0.9.4
+opencode plugin add opencode-metrics@0.9.5
 ```
 
 已有未锁定版本的条目可用 `opencode plugin update opencode-metrics` 更新。
@@ -140,8 +140,9 @@ OpenCode `2.0.9` 按 TUI 和 Server 分组，即使两个入口使用相同 ID �
 
 ## 兼容性
 
-`0.9.4` 面向 OpenCode 2.4，构建使用 OpenCode 2.4.2 SDK 和 OpenTUI 0.9.9。
-OpenCode 2.4.0 和 2.4.1 内置的是 OpenTUI 0.9.4。
+`0.9.5` 支持 OpenCode 2.4 及之后的 2.x 版本，直接使用 OpenCode 自带的 OpenTUI。
+已在 OpenCode 2.4.5、2.5.0 和 2.6.7 上从 npm 包全新安装并确认侧栏显示；
+`0.9.4` 在这些版本上无法安装。
 
 | OpenCode 版本线 | 状态 | 证据 |
 |---|---|---|

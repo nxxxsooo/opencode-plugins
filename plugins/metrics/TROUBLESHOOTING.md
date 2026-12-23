@@ -165,9 +165,14 @@ lockfile, so a fresh published install could resolve 0.6.1 from npm.
 Release 0.9.3 pins both OpenTUI peers to 0.5.10 for the older host. Release
 0.9.4 builds with 0.9.9 for OpenCode 2.4.2 and allows only 0.9.4 (bundled
 by 2.4.0 and 2.4.1) or 0.9.9 in the package's OpenTUI peers.
-`tests/opentui-pin.test.ts` guards the development lockfile and the published
-peer constraints. When OpenCode changes its bundled OpenTUI, recheck these
-versions before widening the range.
+
+Those exact peers made 0.9.4 uninstallable once OpenCode bundled a newer OpenTUI
+(0.9.13 in 2.4.5 and 2.5.0, 0.9.18 in 2.6): npm failed with "unable to resolve
+dependency tree". Since 0.9.5 the `@opentui/core` imports are
+type-only, and the OpenTUI and `@opencode/plugin` peers are optional, so npm never
+installs a second OpenTUI copy next to the host's. `solid-js` is a regular
+dependency because the host does not resolve it for installed plugins.
+`tests/opentui-pin.test.ts` guards these rules.
 
 ## Never configure `dist/` as a plugin target
 

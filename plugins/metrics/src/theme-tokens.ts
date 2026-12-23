@@ -1,5 +1,5 @@
 // src/theme-tokens.ts
-import { RGBA } from "@opentui/core"
+import type { RGBA } from "@opentui/core"
 import type { MetricsTheme } from "./types"
 
 /**
@@ -23,9 +23,13 @@ const color = (root: unknown, ...keys: string[]): RGBA | undefined => {
   return current as RGBA
 }
 
+// The host does not expose @opentui/core to installed plugins, so RGBA is type-only here.
+// OpenTUI accepts a hex string but crashes on a plain { r, g, b, a } object.
+const FALLBACK_TEXT = "#ffffff"
+
 export function resolveMetricsTheme(theme: unknown): MetricsTheme {
   const text = child(theme, "text")
-  const base = color(text, "base") ?? color(text, "default") ?? RGBA.defaultForeground()
+  const base = color(text, "base") ?? color(text, "default") ?? FALLBACK_TEXT
   return {
     text: base,
     textMuted: color(text, "muted") ?? color(text, "subdued") ?? base,

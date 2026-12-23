@@ -107,12 +107,14 @@ export interface BarConfig {
   }
 }
 
+export type MetricsColor = import("@opentui/core").RGBA | string
+
 export interface MetricsTheme {
-  text: import("@opentui/core").RGBA
-  textMuted: import("@opentui/core").RGBA
-  accent: import("@opentui/core").RGBA
-  warning: import("@opentui/core").RGBA
-  success: import("@opentui/core").RGBA
+  text: MetricsColor
+  textMuted: MetricsColor
+  accent: MetricsColor
+  warning: MetricsColor
+  success: MetricsColor
 }
 
 export const DEFAULT_CONFIG: BarConfig = {

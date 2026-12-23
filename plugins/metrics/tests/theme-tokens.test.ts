@@ -2,8 +2,10 @@
 import { describe, test, expect } from "bun:test"
 import { RGBA } from "@opentui/core"
 import { resolveMetricsTheme } from "../src/theme-tokens"
+import type { MetricsColor } from "../src/types"
 
 const rgb = (r: number, g: number, b: number) => RGBA.fromInts(r, g, b, 255)
+const red = (color: MetricsColor) => (color as RGBA).r
 
 const betaTheme = {
   text: {
@@ -33,31 +35,32 @@ const currentTheme = {
 describe("resolveMetricsTheme", () => {
   test("reads beta token names", () => {
     const theme = resolveMetricsTheme(betaTheme)
-    expect(theme.text.r).toBeCloseTo(betaTheme.text.default.r)
-    expect(theme.textMuted.r).toBeCloseTo(betaTheme.text.subdued.r)
-    expect(theme.accent.r).toBeCloseTo(betaTheme.text.status.running.r)
-    expect(theme.warning.r).toBeCloseTo(betaTheme.text.feedback.warning.default.r)
-    expect(theme.success.r).toBeCloseTo(betaTheme.text.feedback.success.default.r)
+    expect(red(theme.text)).toBeCloseTo(betaTheme.text.default.r)
+    expect(red(theme.textMuted)).toBeCloseTo(betaTheme.text.subdued.r)
+    expect(red(theme.accent)).toBeCloseTo(betaTheme.text.status.running.r)
+    expect(red(theme.warning)).toBeCloseTo(betaTheme.text.feedback.warning.default.r)
+    expect(red(theme.success)).toBeCloseTo(betaTheme.text.feedback.success.default.r)
   })
 
   test("reads 2.0 token names without status", () => {
     const theme = resolveMetricsTheme(currentTheme)
-    expect(theme.text.r).toBeCloseTo(currentTheme.text.base.r)
-    expect(theme.textMuted.r).toBeCloseTo(currentTheme.text.muted.r)
-    expect(theme.accent.r).toBeCloseTo(currentTheme.text.action.primary.base.r)
-    expect(theme.warning.r).toBeCloseTo(currentTheme.text.feedback.warning.base.r)
-    expect(theme.success.r).toBeCloseTo(currentTheme.text.feedback.success.base.r)
+    expect(red(theme.text)).toBeCloseTo(currentTheme.text.base.r)
+    expect(red(theme.textMuted)).toBeCloseTo(currentTheme.text.muted.r)
+    expect(red(theme.accent)).toBeCloseTo(currentTheme.text.action.primary.base.r)
+    expect(red(theme.warning)).toBeCloseTo(currentTheme.text.feedback.warning.base.r)
+    expect(red(theme.success)).toBeCloseTo(currentTheme.text.feedback.success.base.r)
   })
 
   test("falls back instead of throwing on an unknown theme shape", () => {
     const theme = resolveMetricsTheme({ text: { base: rgb(7, 7, 7) } })
-    expect(theme.accent.r).toBeCloseTo(theme.text.r)
-    expect(theme.warning.r).toBeCloseTo(theme.text.r)
-    expect(theme.success.r).toBeCloseTo(theme.text.r)
+    expect(red(theme.accent)).toBeCloseTo(red(theme.text))
+    expect(red(theme.warning)).toBeCloseTo(red(theme.text))
+    expect(red(theme.success)).toBeCloseTo(red(theme.text))
   })
 
   test("survives a missing theme entirely", () => {
-    expect(() => resolveMetricsTheme(undefined)).not.toThrow()
-    expect(() => resolveMetricsTheme({})).not.toThrow()
+    for (const theme of [undefined, {}]) {
+      expect(new Set(Object.values(resolveMetricsTheme(theme)))).toEqual(new Set(["#ffffff"]))
+    }
   })
 })

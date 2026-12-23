@@ -79,7 +79,7 @@ First install or upgrade explicitly (existing installs do not follow registry
 updates automatically):
 
 ```sh
-opencode plugin add opencode-metrics@0.9.4
+opencode plugin add opencode-metrics@0.9.5
 ```
 
 If already configured with an unpinned package name, use
@@ -157,8 +157,9 @@ A global footer-style status line keeps **one** request view. Under `opencode se
 
 ## Compatibility
 
-`0.9.4` targets OpenCode 2.4 and is built against OpenCode 2.4.2 with
-OpenTUI 0.9.9. OpenCode 2.4.0 and 2.4.1 ship OpenTUI 0.9.4.
+`0.9.5` supports OpenCode 2.4 and later 2.x releases and uses the OpenTUI copy
+bundled with OpenCode. A fresh npm install loads and renders on OpenCode 2.4.5,
+2.5.0 and 2.6.7. `0.9.4` cannot be installed on those versions.
 
 | OpenCode line | Status | Evidence |
 |---|---|---|

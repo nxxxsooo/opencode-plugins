@@ -11,7 +11,6 @@ import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 
 const OPENTUI_PINNED_VERSION = "0.9.9"
-const OPENTUI_HOST_PEERS = "0.9.4 || 0.9.9"
 
 describe("published dependency pins", () => {
     const pkg = JSON.parse(readFileSync(resolve(import.meta.dir, "../package.json"), "utf8"))
@@ -32,8 +31,23 @@ describe("published dependency pins", () => {
         }
     })
 
-    test("published peers only allow OpenTUI versions shipped by the targeted hosts", () => {
-        expect(pkg.peerDependencies["@opentui/core"]).toBe(OPENTUI_HOST_PEERS)
-        expect(pkg.peerDependencies["@opentui/solid"]).toBe(OPENTUI_HOST_PEERS)
+    test("the host provides OpenTUI and the plugin SDK, so installs never add a second copy", () => {
+        for (const name of ["@opencode/plugin", "@opentui/core", "@opentui/solid"]) {
+            expect(pkg.peerDependencies[name]).toBeString()
+            expect(pkg.peerDependenciesMeta[name]).toEqual({ optional: true })
+            expect(pkg.dependencies[name]).toBeUndefined()
+        }
+    })
+
+    test("solid-js ships as a dependency because hosts do not resolve it for plugins", () => {
+        expect(pkg.dependencies["solid-js"]).toBeString()
+        expect(pkg.peerDependencies["solid-js"]).toBeUndefined()
+    })
+
+    test("published sources import @opentui/core as types only", () => {
+        for (const file of pkg.files.filter((name: string) => /^src\/.*\.tsx?$/.test(name))) {
+            const source = readFileSync(resolve(import.meta.dir, "..", file), "utf8")
+            expect(source).not.toMatch(/import\s+(?!type\b)[^\n]*from\s+["']@opentui\/core["']/)
+        }
     })
 })
