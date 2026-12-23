@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { HISTORY_LIMIT, historyStore, localTimestamp, type HistoryEntry } from "../src/history.ts"
 import { noteStore } from "../src/store.ts"
-import { note } from "./fixtures.ts"
+import { note, speech } from "./fixtures.ts"
 
 const start = Date.parse("2026-12-03T08:00:00Z")
 function entry(index: number): HistoryEntry {
@@ -56,6 +56,29 @@ test("caps results at 500, sorts by time and warns once per malformed line", asy
     history.append(entry(HISTORY_LIMIT + 2))
     expect((await history.read()).entries[0]).toEqual(entry(HISTORY_LIMIT + 2))
     expect(warnings).toHaveLength(1)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test("existing translation lines and caches load unchanged next to speaking entries", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "langbar-history-"))
+  try {
+    const old = "{\"time\":\"2026-12-03T17:25:00+08:00\",\"sessionID\":\"ses_old\",\"title\":\"Old\",\"directory\":\"/work\",\"source\":\"hi\",\"translations\":[{\"language\":\"en\",\"text\":\"Hi\"},{\"language\":\"de\",\"text\":\"„Hallo“\"}]}\n"
+    appendFileSync(join(directory, "history.jsonl"), old)
+    const cached = [{ messageID: "msg_1", created: start, ...note("Hi", "„Hallo“") }]
+    appendFileSync(join(directory, "ses_old.json"), JSON.stringify(cached))
+    const history = historyStore(directory, message => { throw new Error(message) })
+    history.append({ time: localTimestamp(start + 86_400_000), sessionID: "ses_old", title: "Old", directory: "/work", ...speech })
+    const { entries, count } = await history.read()
+    expect(count).toBe(2)
+    expect(entries.map(item => item.kind)).toEqual(["speech", undefined])
+    expect(entries[1]).toEqual(JSON.parse(old))
+    const store = noteStore(directory)
+    expect(store.read("ses_old")).toEqual(cached)
+    store.append("ses_old", { messageID: "speech_1", created: Date.now(), ...speech })
+    expect(store.read("ses_old").map(item => item.kind)).toEqual([undefined, "speech"])
+    expect(readFileSync(join(directory, "history.jsonl"), "utf8").startsWith(old)).toBe(true)
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }

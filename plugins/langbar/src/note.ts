@@ -7,6 +7,7 @@ export interface Translation {
 }
 
 export interface Note {
+  kind?: never
   translations: readonly [Translation, Translation]
   reason?: string
 }

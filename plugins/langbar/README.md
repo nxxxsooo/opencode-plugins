@@ -1,6 +1,6 @@
 # opencode-langbar
 
-OpenCode’s **Language** sidebar shows two versions of messages you write in a primary session, with one useful correction or a short explanation when needed. The default languages are English and German.
+OpenCode’s **Language** sidebar shows two versions of messages you write in a primary session, with one useful correction or a short explanation when needed. The default languages are English and German. `/speak` adds feedback on how you say something in a recording you pick.
 
 ## Install
 
@@ -19,13 +19,25 @@ To customize it, use an object entry in the `plugins` array in `~/.config/openco
 
 - `languages`: two distinct language tags in display order. Defaults to `["en", "de"]`.
 - `model`: an optional `provider/model` override. OpenCode chooses its default model when omitted.
+- `speechModel`: the `provider/model` that listens to recordings. Defaults to `openai/gpt-6.3-astra`; it must accept audio.
 - `replyLanguage`: set to `"follow"` to make replies follow the language you type, Chinese or English. Off when omitted.
 
-Use `/plugins` in OpenCode 2.4.4 to see the Server and TUI roles. Notes generate independently of the conversation.
+Use `/plugins` in OpenCode 2.6.7 to see the Server and TUI roles. Notes generate independently of the conversation.
 
 ## Read the sidebar
 
 Open a primary session and show its sidebar. **Generating…** appears while a note is being prepared. The sidebar shows the latest note for that session. Bare approvals, commands, pasted material and automated messages are skipped, and the note for an annotation review covers only your comments. Attachment placeholders such as `[Image 1]`, `[Pasted ~12 lines]` and `[SVG: logo.svg]` are removed before the note is generated, and a message that is only attachments gets no note. OpenCode omits the inline language note from its replies.
+
+## Speaking feedback
+
+In an open session, run `/speak` (also **Speaking feedback on a recording** in the command palette), type or drag in the path of one recording, and press Enter. The dialog shows the file name and the model before you do; Enter is your consent to send that file. Nothing is recorded, watched or sent on its own.
+
+- Formats: WAV, MP3, M4A and Ogg. WebM is refused because OpenCode 2.6.7 treats it as video. For an MP4-branded `.m4a`, the brand in the sent copy is set to `M4A ` for the same reason; your file is not changed. Up to 20 minutes and 50 MiB after base64 encoding, about 37 MiB on disk. Length is checked up front for WAV only; for other formats an overlong recording is reported by the model.
+- The path may be absolute or start with `~`, quoted or backslash-escaped. It is read on the OpenCode server machine.
+
+The sidebar shows **Listening…**, then the note: an overall comment, one strength, up to 3 pausing or stress points, up to 5 pronunciation items and a practice sentence with `/` marking pauses. It gives no score. A newer language note takes its place in the sidebar; the speaking note stays in history.
+
+**What is sent where.** The whole audio file and a fixed feedback prompt go to `speechModel` through your OpenCode provider. The file name, its path, your conversation, agent instructions and tools are not sent. OpenCode only accepts files in a Session call, so langbar creates a child Session of the current one for the request and removes it when the request succeeds, fails or the plugin unloads.
 
 ## Follow the reply language
 
@@ -40,8 +52,8 @@ Languages other than Chinese and English are not told apart; leave the option of
 
 ## Browse history
 
-Click **History (N)**, run `/language`, or press `Ctrl+X` then `H` (the binding follows your OpenCode leader key). Search the latest 500 notes by original text or translation. Press Enter on a row for the full note and Esc to go back to the list.
+Click **History (N)**, run `/language`, or press `Ctrl+X` then `H` (the binding follows your OpenCode leader key). Search the latest 500 notes by original text, translation or speaking feedback. Speaking entries are marked **♪ Speaking**. Press Enter on a row for the full note and Esc to go back to the list.
 
-`~/.local/state/opencode-langbar/history.jsonl` is an append-only file on the OpenCode server. Each line contains `time` (ISO 8601 with a local offset), `sessionID`, `title`, `directory`, `source`, ordered `translations` (`language` and `text`), and `reason` when present. Each note keeps the language tags it was created with. The first run seeds history from existing session notes. Seeded entries have no `source`, and their title and directory are blank. The separate session cache keeps up to 20 notes and expires after 14 days.
+`~/.local/state/opencode-langbar/history.jsonl` is an append-only file on the OpenCode server. Each line contains `time` (ISO 8601 with a local offset), `sessionID`, `title`, `directory`, `source`, ordered `translations` (`language` and `text`), and `reason` when present. Each note keeps the language tags it was created with. Speaking lines have `"kind": "speech"` and, instead of `source`, `translations` and `reason`: `file` (the file name only, never the path or audio), `overall`, `strength`, `pausing` (`at`, `phrase`, `heard`, `aim`), `pronunciation` (the same plus `word`) and `practice`. The first run seeds history from existing session notes. Seeded entries have no `source`, and their title and directory are blank. The separate session cache keeps up to 20 notes and expires after 14 days.
 
 If upgrading from the original English/German-only build, run `bun src/migrate-state.ts /absolute/path/to/new-backup` from this package before switching to the new build. The script backs up legacy files and preserves their expiry timestamps.

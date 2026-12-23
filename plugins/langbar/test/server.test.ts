@@ -1,17 +1,26 @@
 import { expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Context } from "@opencode/plugin/promise/plugin"
 import type { SessionContext, SessionPrompt } from "@opencode/plugin/promise/session"
 import { replyInstruction } from "../src/reply.ts"
 import { setupServer, SIDEBAR_INSTRUCTION } from "../src/server.ts"
+import { speech } from "./fixtures.ts"
 
 type Hook = (event: SessionContext | SessionPrompt) => unknown
+type Handlers = Record<"get" | "speak" | "history", (input: unknown) => Promise<any>>
 
-async function start(options: Record<string, unknown>, stored: Record<string, unknown[]> = {}) {
+async function start(
+  options: Record<string, unknown>,
+  stored: Record<string, unknown[]> = {},
+  listening: () => Promise<{ text: string }> = async () => ({ text: "" }),
+) {
   const hooks = new Map<string, Hook>()
   const dispose = async () => {}
+  let handlers!: Handlers
+  const removed: string[] = []
+  const created: any[] = []
   const directory = mkdtempSync(join(tmpdir(), "langbar-server-"))
   const configured = process.env.OPENCODE_CONFIG_DIR
   process.env.OPENCODE_CONFIG_DIR = join(directory, "config")
@@ -21,7 +30,12 @@ async function start(options: Record<string, unknown>, stored: Record<string, un
     options,
     location: { directory },
     session: {
-      get: async ({ sessionID }: { sessionID: string }) => sessionID === "ses_child" ? { parentID: "ses_primary" } : {},
+      get: async ({ sessionID }: { sessionID: string }) => ({
+        location: { directory }, ...(sessionID === "ses_child" ? { parentID: "ses_primary" } : {}),
+      }),
+      create: async (input: unknown) => (created.push(input), { id: "ses_temp" }),
+      generate: listening,
+      remove: async ({ sessionID }: { sessionID: string }) => { removed.push(sessionID) },
       context: async ({ sessionID }: { sessionID: string }) => stored[sessionID] ?? [],
       hook: async (name: string, callback: Hook) => {
         hooks.set(name, callback)
@@ -30,11 +44,22 @@ async function start(options: Record<string, unknown>, stored: Record<string, un
     },
     agent: { get: async ({ agentID }: { agentID: string }) => ({ data: { mode: agentID === "worker" ? "subagent" : "primary" } }) },
     event: { subscribe: async function* () {} },
-    rpc: { register: async () => ({ dispose, events: { emit: async () => {} } }) },
+    rpc: {
+      register: async (_: unknown, registered: Handlers) => {
+        handlers = registered
+        return { dispose, events: { emit: async () => {} } }
+      },
+    },
     experimental: { generate: { text: async () => ({ text: "SKIP" }) } },
   } as unknown as Context)
   let count = 0
   return {
+    directory,
+    removed,
+    created,
+    rpc: () => handlers,
+    hook: (name: string) => hooks.get(name)!,
+    cleanup: () => cleanup?.(),
     prompt: (sessionID: string, text: string, metadata?: Record<string, unknown>) =>
       hooks.get("prompt")!({ sessionID, messageID: `msg_${++count}`, prompt: { text }, metadata } as unknown as SessionPrompt),
     system: async (sessionID: string, agent?: string) => {
@@ -102,4 +127,79 @@ test("the reply language is recovered from the latest stored user message that h
   } finally {
     await server.stop()
   }
+})
+
+const { kind: _kind, file: _file, ...feedback } = speech
+
+async function settled(server: Awaited<ReturnType<typeof start>>) {
+  for (let i = 0; i < 200; i++) {
+    const state = await server.rpc().get({ sessionID: "ses_primary" })
+    if (!state.listening) return state
+    await Bun.sleep(5)
+  }
+  throw new Error("Still listening")
+}
+
+test("speaking feedback listens in a stripped temporary session and saves only the file name", async () => {
+  let release!: (value: { text: string }) => void
+  const server = await start({}, {}, () => new Promise(resolve => { release = resolve }))
+  try {
+    const recording = join(server.directory, "take-1.m4a")
+    writeFileSync(recording, "audio")
+    expect(await server.rpc().speak({ sessionID: "ses_primary", path: recording })).toEqual({ file: "take-1.m4a" })
+    expect(await server.rpc().get({ sessionID: "ses_primary" })).toMatchObject({
+      listening: true, speechModel: "openai/gpt-6.3-astra", notes: [],
+    })
+    expect((await server.rpc().speak({ sessionID: "ses_primary", path: recording })).error).toContain("Still listening")
+    await Bun.sleep(5)
+    const request = { sessionID: "ses_temp", system: [{ type: "text", text: "Agent prompt" }], tools: { shell: {} } }
+    server.hook("generate")(request as unknown as SessionContext)
+    expect(Object.keys(request.tools)).toEqual([])
+    expect(request.system).toHaveLength(1)
+    expect(request.system[0]!.text).not.toContain("Agent prompt")
+    const other = { sessionID: "ses_primary", system: [], tools: { shell: {} } }
+    server.hook("generate")(other as unknown as SessionContext)
+    expect(other.tools).toEqual({ shell: {} })
+
+    release({ text: JSON.stringify(feedback) })
+    const state = await settled(server)
+    expect(state.notes).toEqual([{ ...speech }])
+    expect(server.removed).toEqual(["ses_temp"])
+    const { entries } = await server.rpc().history({})
+    expect(entries[0]).toMatchObject({ kind: "speech", file: "take-1.m4a", sessionID: "ses_primary" })
+    expect(readFileSync(join(server.directory, "history.jsonl"), "utf8")).not.toContain(recording)
+  } finally {
+    await server.stop()
+  }
+})
+
+test("speaking feedback reports validation and model errors and uses the speechModel option", async () => {
+  const server = await start({ speechModel: "openai/other" }, {}, async () => { throw new Error("Audio is too long") })
+  try {
+    expect(await server.rpc().speak({ sessionID: "ses_primary", path: "/nope/a.mp3" })).toEqual({ error: "File not found." })
+    expect(server.created).toEqual([])
+    const recording = join(server.directory, "a.mp3")
+    writeFileSync(recording, "audio")
+    await server.rpc().speak({ sessionID: "ses_primary", path: recording })
+    expect((await settled(server)).error).toBe("Speaking feedback failed: Audio is too long")
+    expect(server.created[0].model).toEqual({ providerID: "openai", id: "other" })
+    expect(server.removed).toEqual(["ses_temp"])
+    await expect(start({ speechModel: "nope" })).rejects.toThrow("speechModel must be provider/model")
+  } finally {
+    await server.stop()
+  }
+})
+
+test("unloading waits for the temporary session to be removed", async () => {
+  let fail!: (error: Error) => void
+  const server = await start({}, {}, () => new Promise((_, reject) => { fail = reject }))
+  const recording = join(server.directory, "a.mp3")
+  writeFileSync(recording, "audio")
+  await server.rpc().speak({ sessionID: "ses_primary", path: recording })
+  await Bun.sleep(5)
+  const stopping = server.cleanup()
+  fail(new Error("aborted"))
+  await stopping
+  expect(server.removed).toEqual(["ses_temp"])
+  await server.stop()
 })

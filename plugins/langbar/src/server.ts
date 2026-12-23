@@ -6,20 +6,25 @@ import {
   commandDirectories, commandTemplates, detectLanguage, ownText, parseReplyLanguage, replyInstruction, type ReplyLanguage,
 } from "./reply.ts"
 import { LanguageRpc } from "./rpc.ts"
+import { listen, readRecording, SPEECH_MODEL, SPEECH_SYSTEM, SpeechError, type SpeechNote } from "./speech.ts"
 import { noteStore } from "./store.ts"
 
 export const SIDEBAR_INSTRUCTION = "This client shows the user's language note in a side panel. Leave any inline language note out of your replies."
 
+function parseModel(value: unknown, option: string) {
+  if (value === undefined) return
+  if (typeof value !== "string" || !/^[^\s/]+\/\S+$/.test(value)) {
+    throw new Error(`opencode-langbar: ${option} must be provider/model`)
+  }
+  const split = value.indexOf("/")
+  return { providerID: value.slice(0, split), id: value.slice(split + 1) }
+}
+
 export function setupServer(directory?: string) {
   return async (ctx: Context) => {
-    const option: unknown = ctx.options.model
-    if (option !== undefined && (typeof option !== "string" || !/^[^\s/]+\/\S+$/.test(option))) {
-      throw new Error("opencode-langbar: model must be provider/model")
-    }
-    const split = typeof option === "string" ? option.indexOf("/") : -1
-    const model = typeof option === "string"
-      ? { providerID: option.slice(0, split), id: option.slice(split + 1) } as NonNullable<Parameters<Context["generate"]["text"]>[0]["model"]>
-      : undefined
+    const model = parseModel(ctx.options.model, "model") as
+      NonNullable<Parameters<Context["generate"]["text"]>[0]["model"]> | undefined
+    const speechModel = parseModel(ctx.options.speechModel, "speechModel") ?? parseModel(SPEECH_MODEL, "speechModel")!
     const languages = parseLanguages(ctx.options.languages)
     const followReply = parseReplyLanguage(ctx.options.replyLanguage)
     const commands = commandDirectories(ctx.location.directory)
@@ -32,6 +37,10 @@ export function setupServer(directory?: string) {
     const replies = new Map<string, ReplyLanguage>()
     const recovered = new Map<string, Promise<ReplyLanguage | undefined>>()
     let lastCreated = 0
+    const listening = new Set<string>()
+    const failures = new Map<string, string>()
+    const temporary = new Set<string>()
+    const jobs = new Set<Promise<void>>()
 
     async function primary(info: Awaited<ReturnType<Context["session"]["get"]>>, agent?: SessionContext["agent"]) {
       if (info.parentID) return false
@@ -43,10 +52,39 @@ export function setupServer(directory?: string) {
       get: async input => {
         const { sessionID } = input as { sessionID: string }
         const { count: historyCount } = await history.read()
+        const error = failures.get(sessionID)
         return {
           pending: pending.has(sessionID),
+          listening: listening.has(sessionID),
+          ...(error ? { error } : {}),
+          speechModel: `${speechModel.providerID}/${speechModel.id}`,
           historyCount,
-          notes: store.read(sessionID).slice(-1).map(({ translations, reason }) => reason ? { translations, reason } : { translations }),
+          notes: store.read(sessionID).slice(-1).map(note => {
+            if (note.kind === "speech") {
+              const { messageID: _messageID, created: _created, ...speech } = note
+              return speech
+            }
+            const { translations, reason } = note
+            return reason ? { translations, reason } : { translations }
+          }),
+        }
+      },
+      speak: async input => {
+        const { sessionID, path } = input as { sessionID: string; path: string }
+        const busy = { error: "Still listening to the previous recording." }
+        if (listening.has(sessionID)) return busy
+        try {
+          const info = await ctx.session.get({ sessionID: sessionID as SessionPrompt["sessionID"] })
+          const recording = await readRecording(path)
+          if (listening.has(sessionID)) return busy
+          listening.add(sessionID)
+          failures.delete(sessionID)
+          changed(sessionID)
+          const job = speak(sessionID, info, recording).finally(() => jobs.delete(job))
+          jobs.add(job)
+          return { file: recording.file }
+        } catch (error) {
+          return { error: error instanceof SpeechError ? error.message : "Could not start listening." }
         }
       },
       history: async () => ({ entries: (await history.read()).entries }),
@@ -54,6 +92,31 @@ export function setupServer(directory?: string) {
 
     function changed(sessionID: string) {
       void rpc.events.emit("updated", { sessionID }).catch(() => {})
+    }
+
+    async function speak(
+      sessionID: string,
+      info: Awaited<ReturnType<Context["session"]["get"]>>,
+      recording: Awaited<ReturnType<typeof readRecording>>,
+    ) {
+      const directory = info.location.directory ?? ctx.location.directory
+      try {
+        const feedback = await listen(ctx.session, {
+          parentID: sessionID, directory, model: speechModel, recording, temporary, signal: lifetime.signal,
+        })
+        if (lifetime.signal.aborted || !listening.has(sessionID)) return
+        const note: SpeechNote = { kind: "speech", file: recording.file, ...feedback }
+        const created = lastCreated = Math.max(Date.now(), lastCreated + 1)
+        history.append({ time: localTimestamp(created), sessionID, title: info.title ?? "", directory, ...note })
+        store.append(sessionID, { ...note, messageID: `speech_${crypto.randomUUID()}`, created })
+      } catch (error) {
+        if (lifetime.signal.aborted || !listening.has(sessionID)) return
+        const message = String((error as Error)?.message ?? error).replace(/\s+/g, " ").slice(0, 200)
+        failures.set(sessionID, `Speaking feedback failed: ${message}`)
+        console.warn(`[opencode-langbar] Speaking feedback failed: ${message}`)
+      } finally {
+        if (listening.delete(sessionID) && !lifetime.signal.aborted) changed(sessionID)
+      }
     }
 
     async function generate(sessionID: SessionPrompt["sessionID"], messageID: string, source: string, created: number) {
@@ -120,7 +183,14 @@ export function setupServer(directory?: string) {
       ids.add(messageID)
       lastCreated = Math.max(Date.now(), lastCreated + 1)
       const created = lastCreated
+      failures.delete(sessionID)
       setImmediate(() => { void generate(sessionID, messageID, source, created) })
+    })
+    // The temporary listening Session sends the prompt and the recording only: no agent prompt and no tools.
+    const listener = await ctx.session.hook("generate", event => {
+      if (!temporary.has(event.sessionID)) return
+      event.system.splice(0, event.system.length, { type: "text", text: SPEECH_SYSTEM })
+      for (const name of Object.keys(event.tools)) delete event.tools[name]
     })
     const context = await ctx.session.hook("context", async ({ sessionID, system, agent }) => {
       const add = (text: string) => {
@@ -146,6 +216,8 @@ export function setupServer(directory?: string) {
           pending.delete(sessionID)
           replies.delete(sessionID)
           recovered.delete(sessionID)
+          listening.delete(sessionID)
+          failures.delete(sessionID)
         }
       } catch {
         if (!lifetime.signal.aborted) console.warn("[opencode-langbar] Session event stream ended.")
@@ -164,7 +236,9 @@ export function setupServer(directory?: string) {
     return async () => {
       lifetime.abort()
       clearInterval(timer)
-      await Promise.all([prompt.dispose(), context.dispose(), rpc.dispose()])
+      // Each job removes its temporary Session before it settles.
+      await Promise.all(jobs)
+      await Promise.all([prompt.dispose(), listener.dispose(), context.dispose(), rpc.dispose()])
     }
   }
 }

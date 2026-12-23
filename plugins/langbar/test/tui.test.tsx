@@ -2,8 +2,8 @@ import { expect, test } from "bun:test"
 import { RGBA } from "@opentui/core"
 import { testRender } from "@opentui/solid"
 import { For } from "solid-js"
-import { HistoryDetail, LanguageSidebar, clampLines, historyRows, languageColors, truncateLine, wrapWords } from "../src/tui.tsx"
-import { note } from "./fixtures.ts"
+import { HistoryDetail, LanguageSidebar, SpeakDialog, clampLines, historyRows, searchText, languageColors, truncateLine, wrapWords } from "../src/tui.tsx"
+import { note, speech } from "./fixtures.ts"
 
 const colors = languageColors({
   text: {
@@ -195,6 +195,84 @@ test("a short sidebar note shows no fold toggle", async () => {
     await setup.renderOnce()
     await setup.renderOnce()
     expect(setup.captureCharFrame()).not.toContain("Show more")
+  } finally {
+    setup.renderer.destroy()
+  }
+})
+
+const entry = { time: "2026-12-23T10:15:00+08:00", sessionID: "ses_1", title: "Parts call", directory: "/work", ...speech }
+
+test("the sidebar shows Listening, errors and a folded speaking note", async () => {
+  const listening = await testRender(() => (
+    <LanguageSidebar colors={colors} openHistory={() => {}} state={{ pending: false, listening: true, error: "Speaking feedback failed: refused", notes: [], historyCount: 0 }} />
+  ), { width: 38, height: 12 })
+  const setup = await testRender(() => (
+    <LanguageSidebar colors={colors} openHistory={() => {}} state={{ pending: false, historyCount: 2, notes: [speech] }} />
+  ), { width: 38, height: 50 })
+  try {
+    await listening.renderOnce()
+    expect(listening.captureCharFrame()).toContain("Listening…")
+    expect(listening.captureCharFrame()).toContain("Speaking feedback failed:")
+    await setup.renderOnce()
+    await setup.renderOnce()
+    const folded = setup.captureCharFrame()
+    if (process.env.LANGBAR_SHOW_FRAMES) console.log(folded)
+    expect(folded).toContain(" SPEAKING  take-1.m4a")
+    expect(folded).toContain("Clear and steady")
+    expect(folded).not.toContain("Practice:")
+    const lines = folded.split("\n")
+    const top = lines.findIndex(line => line.includes("SPEAKING"))
+    const toggle = lines.findIndex(line => line.includes("▾ Show more"))
+    // Eight text rows and the blank row above the toggle.
+    expect(toggle - top).toBe(10)
+    await setup.mockMouse.click(3, toggle)
+    await setup.renderOnce()
+    const open = setup.captureCharFrame()
+    expect(open).toContain("Practice:")
+    expect(open).toContain("▴ Show less")
+  } finally {
+    listening.renderer.destroy()
+    setup.renderer.destroy()
+  }
+})
+
+test("history marks and searches speaking entries and the detail shows all of it", async () => {
+  expect(historyRows([entry], 100)[0]!.title.startsWith("♪ Speaking: Clear")).toBe(true)
+  for (const term of ["speaking", "take-1.m4a", "landed cost", "sounded like coat"]) {
+    expect(searchText(entry)).toContain(term)
+  }
+  const setup = await testRender(() => <HistoryDetail colors={colors} maxHeight={50} entry={entry} />, { width: 70, height: 48 })
+  try {
+    await setup.renderOnce()
+    await setup.renderOnce()
+    const frame = setup.captureCharFrame()
+    if (process.env.LANGBAR_SHOW_FRAMES) console.log(frame)
+    for (const text of [
+      "Speaking note", "Parts call · /work", "File: take-1.m4a", "Overall", "Strength", "Pausing and stress",
+      "Pronunciation", "00:05 quote", "Heard: sounded like coat", "Aim: start with kw", "Practice", "esc back",
+    ]) expect(frame).toContain(text)
+    expect(frame).not.toContain("What you typed")
+  } finally {
+    setup.renderer.destroy()
+  }
+})
+
+test("the speak dialog names the model and then the file that Enter sends", async () => {
+  const sent: string[] = []
+  const setup = await testRender(() => (
+    <SpeakDialog model="openai/gpt-6.3-astra" colors={colors} submit={path => sent.push(path)} />
+  ), { width: 70, height: 16 })
+  try {
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain("Enter sends the file to openai/gpt-6.3-astra.")
+    await setup.mockInput.pasteBracketedText("/tmp/My\\ take.mp3")
+    await setup.renderOnce()
+    const frame = setup.captureCharFrame()
+    if (process.env.LANGBAR_SHOW_FRAMES) console.log(frame)
+    expect(frame).toContain("Enter sends My take.mp3 to openai/gpt-6.3-astra.")
+    setup.mockInput.pressEnter()
+    await setup.renderOnce()
+    expect(sent).toEqual(["/tmp/My\\ take.mp3"])
   } finally {
     setup.renderer.destroy()
   }

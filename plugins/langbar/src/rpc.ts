@@ -1,9 +1,13 @@
 import { Rpc } from "@opencode/plugin/rpc"
-import type { Note } from "./note.ts"
+import { PAUSING_LIMIT, PRONUNCIATION_LIMIT } from "./speech.ts"
+import type { SidebarNote } from "./store.ts"
 
 export interface SidebarState {
   pending: boolean
-  notes: Note[]
+  listening?: boolean
+  error?: string
+  speechModel?: string
+  notes: SidebarNote[]
   historyCount: number
 }
 
@@ -22,6 +26,32 @@ const noteProperties = {
   reason: { type: "string" },
 } as const
 
+const text = { type: "string" } as const
+const points = <Keys extends readonly string[]>(keys: Keys, maxItems: number) => ({
+  type: "array",
+  maxItems,
+  items: {
+    type: "object",
+    properties: Object.fromEntries(keys.map(key => [key, text])),
+    required: keys,
+    additionalProperties: false,
+  },
+}) as const
+
+const speechProperties = {
+  kind: { type: "string", enum: ["speech"] },
+  file: text,
+  overall: text,
+  strength: text,
+  pausing: points(["at", "phrase", "heard", "aim"], PAUSING_LIMIT),
+  pronunciation: points(["at", "word", "phrase", "heard", "aim"], PRONUNCIATION_LIMIT),
+  practice: text,
+} as const
+const speechRequired = ["kind", "file", "overall", "strength", "pausing", "pronunciation", "practice"] as const
+
+const entryProperties = { time: text, sessionID: text, title: text, directory: text } as const
+const entryRequired = ["time", "sessionID", "title", "directory"] as const
+
 const session = {
   type: "object",
   properties: { sessionID: { type: "string" } },
@@ -39,18 +69,35 @@ export const LanguageRpc = Rpc.define({
         type: "object",
         properties: {
           pending: { type: "boolean" },
+          listening: { type: "boolean" },
+          error: text,
+          speechModel: text,
           historyCount: { type: "integer" },
           notes: {
             type: "array",
             items: {
-              type: "object",
-              properties: noteProperties,
-              required: ["translations"],
-              additionalProperties: false,
+              anyOf: [
+                { type: "object", properties: noteProperties, required: ["translations"], additionalProperties: false },
+                { type: "object", properties: speechProperties, required: speechRequired, additionalProperties: false },
+              ],
             },
           },
         },
         required: ["pending", "notes", "historyCount"],
+        additionalProperties: false,
+      },
+    },
+    speak: {
+      errors: {},
+      input: {
+        type: "object",
+        properties: { sessionID: text, path: text },
+        required: ["sessionID", "path"],
+        additionalProperties: false,
+      },
+      output: {
+        type: "object",
+        properties: { file: text, error: text },
         additionalProperties: false,
       },
     },
@@ -64,17 +111,20 @@ export const LanguageRpc = Rpc.define({
             type: "array",
             maxItems: 500,
             items: {
-              type: "object",
-              properties: {
-                ...noteProperties,
-                time: { type: "string" },
-                sessionID: { type: "string" },
-                title: { type: "string" },
-                directory: { type: "string" },
-                source: { type: "string" },
-              },
-              required: ["time", "sessionID", "title", "directory", "translations"],
-              additionalProperties: false,
+              anyOf: [
+                {
+                  type: "object",
+                  properties: { ...noteProperties, ...entryProperties, source: text },
+                  required: [...entryRequired, "translations"],
+                  additionalProperties: false,
+                },
+                {
+                  type: "object",
+                  properties: { ...speechProperties, ...entryProperties },
+                  required: [...entryRequired, ...speechRequired],
+                  additionalProperties: false,
+                },
+              ],
             },
           },
         },

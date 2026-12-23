@@ -4,10 +4,11 @@ import {
 } from "node:fs"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
-import { isNote, type Note } from "./note.ts"
-import { STATE_DIRECTORY, type StoredNote } from "./store.ts"
+import { isNote } from "./note.ts"
+import { isFeedback, speechKeys } from "./speech.ts"
+import { STATE_DIRECTORY, type SidebarNote, type StoredNote } from "./store.ts"
 
-export interface HistoryEntry extends Note {
+export type HistoryEntry = SidebarNote & {
   time: string
   sessionID: string
   title: string
@@ -18,6 +19,7 @@ export interface HistoryEntry extends Note {
 export const HISTORY_LIMIT = 500
 const required = ["time", "sessionID", "title", "directory"]
 const fields = new Set([...required, "source", "translations", "reason"])
+const speechFields = new Set([...required, "kind", "file", ...speechKeys])
 
 export function localTimestamp(ms: number): string {
   const offset = -new Date(ms).getTimezoneOffset()
@@ -30,10 +32,13 @@ export function localTimestamp(ms: number): string {
 function isEntry(value: unknown): value is HistoryEntry {
   if (!value || typeof value !== "object") return false
   const entry = value as Record<string, unknown>
+  const speech = entry.kind === "speech"
   return required.every(key => typeof entry[key] === "string") &&
-    Object.keys(entry).every(key => fields.has(key)) &&
+    Object.keys(entry).every(key => (speech ? speechFields : fields).has(key)) &&
     Number.isFinite(Date.parse(entry.time as string)) &&
-    (entry.source === undefined || typeof entry.source === "string") && isNote(entry)
+    (speech
+      ? typeof entry.file === "string" && isFeedback(entry)
+      : (entry.source === undefined || typeof entry.source === "string") && isNote(entry))
 }
 
 const encode = (entry: HistoryEntry) => JSON.stringify(entry) + "\n"
