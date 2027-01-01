@@ -41,4 +41,4 @@ Run `bash scripts/check.sh` to install locked dependencies and run tests and typ
 
 ## License
 
-opencode-metrics, OpenCode Herdr Tab Title and opencode-gateway-auth are MIT licensed; see the `LICENSE` in each directory. The other packages in this repository do not have a license designation yet. See each separately published plugin's repository for its license.
+Every plugin in this repository is MIT licensed; see the `LICENSE` in each directory. See each separately published plugin's repository for its license.

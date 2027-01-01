@@ -1,6 +1,7 @@
 {
   "name": "opencode-files",
   "version": "0.1.0",
+  "license": "MIT",
   "description": "OpenCode TUI plugin: find, open and file the files AI sessions created in this project",
   "type": "module",
   "private": true,
