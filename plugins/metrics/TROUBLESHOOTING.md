@@ -224,9 +224,9 @@ an actual `LLMSpan.reportResponse()` call, byte-preserving SSE, RPC and storage.
 ## Historical 0.6.0 release and maintainer snapshot — 2026-09-19
 
 - Released source: tag `v0.6.0`, commit `aac179c`.
-  [GitHub Release](https://github.com/nxxxsooo/opencode-metrics/releases/tag/v0.6.0).
-- [Release CI](https://github.com/nxxxsooo/opencode-metrics/actions/runs/35429530773)
-  and [Compatibility CI](https://github.com/nxxxsooo/opencode-metrics/actions/runs/35429529018)
+  The original repository was removed in January 2027.
+- Release CI
+  and Compatibility CI
   succeeded for that commit. The release checks passed 168 tests, typecheck,
   build, and package audit.
 - Public npm `latest` resolved to `0.6.0`. The canonical tarball downloaded and
@@ -270,7 +270,6 @@ Recovery anchors are `v0.6.0`, this snapshot, and the model-monitoring sections 
 #### Release and local recovery snapshot — 2026-09-15
 
 - Verified release source: commit `ef503fb`, tag `v0.5.0`.
-  GitHub Release: <https://github.com/nxxxsooo/opencode-metrics/releases/tag/v0.5.0>.
 - Release workflow run `34964893483` succeeded and logged
   `+ opencode-metrics@0.5.0` after the npm publish step. The final local checks
   passed 160 tests, typecheck, build, and package audit.
